@@ -1,11 +1,8 @@
-import { cookies } from "next/headers";
 import { RALLY } from "@/components/brand/Rally";
 import { IntroVideo } from "@/components/brand/IntroVideo";
 import { INTRO_VIDEO } from "@/components/brand/intro";
 import { listCroProfiles } from "@/lib/data/cro";
-import { GUEST_COOKIE, guestByToken } from "@/lib/data/guest";
 import { AuthShell } from "./AuthShell";
-import { GuestEntry } from "./GuestEntry";
 import { MagicLinkForm } from "./MagicLinkForm";
 import { ReturningSignIn } from "./ReturningSignIn";
 
@@ -52,14 +49,14 @@ function HowRallyWorks() {
 /**
  * The Rally landing page (simplified Nov 25, 2026, after Ben Carcio's walkthrough), on /sign-in and
  * /sign-up: "Meet your CRO collective", the CROs in it, and one action, Get Access to Rally (a magic
- * link, then the short company step, then the first conversation). How it works is one click away. "Ask Rally a question first" opens the website chat (open
- * already when one is under way, or when arriving from a CRO's public page).
+ * link, then the short company step, then the first conversation). How it works is one click away.
+ * The "Or ask a question first" website chat was removed from this page on Nov 30, 2026: visitors give
+ * their email first and go straight into the next steps.
  */
-export async function RallyLanding({ cro }: { cro?: string }) {
-  const [cros, guest] = await Promise.all([listCroProfiles({ published: true }), guestByToken((await cookies()).get(GUEST_COOKIE)?.value)]);
+export async function RallyLanding() {
+  const cros = await listCroProfiles({ published: true });
   // The video's cover uses the speaker's own (published) profile photo.
   const introPhoto = cros.find((c) => c.name === INTRO_VIDEO.who)?.photoUrl ?? null;
-  const chatting = Boolean(cro) || Boolean(guest && !guest.claimedAt && guest.messages.some((m) => m.role === "user"));
   return (
     <AuthShell
       wide
@@ -105,15 +102,6 @@ export async function RallyLanding({ cro }: { cro?: string }) {
           </div>
           <MagicLinkForm mode="sign-up" next="/claim" cta={RALLY.cta} switchLink={false} />
         </section>
-        <details open={chatting} className="group/ask rounded-xl border px-4 py-3" style={{ borderColor: "var(--border)" }}>
-          <summary className="cursor-pointer list-none flex items-center justify-between text-base font-semibold" style={{ color: "var(--foreground)" }}>
-            <span>Or ask a question first</span>
-            <span aria-hidden className="transition-transform group-open/ask:rotate-90" style={{ color: "var(--muted-foreground)" }}>›</span>
-          </summary>
-          <div className="pt-4">
-            <GuestEntry cro={cro} />
-          </div>
-        </details>
         <ReturningSignIn title="Log in to Rally" />
       </div>
     </AuthShell>

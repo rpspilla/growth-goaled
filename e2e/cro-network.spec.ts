@@ -173,7 +173,7 @@ test("CROs contribute attributed intelligence; founders ask one CRO's AI or the 
   await expect(thread.getByText("Nora Network's CRO-Brain", { exact: true }).first()).toBeVisible();
   await expect(thread.getByText("Rally Collective Brain", { exact: true }).last()).toBeVisible();
 
-  // --- The public CRO pages (no sign-in): Nora's page opens the website chat with her AI chosen ---
+  // --- The public CRO pages (no sign-in): Nora's page leads to sign-up (email first) ---
   const pub = await browser.newContext();
   const pp = await pub.newPage();
   await pp.goto("/network");
@@ -183,19 +183,10 @@ test("CROs contribute attributed intelligence; founders ask one CRO's AI or the 
   await expect(pp.getByText("Founders sell first; hire when the motion repeats.")).toBeVisible();
   await pp.getByRole("link", { name: "Talk to Nora's CRO-Brain" }).click();
   await expect(pp).toHaveURL(/\/sign-in\?cro=nora-network/);
-  await expect(pp.getByRole("group", { name: "Who to talk to" }).getByRole("button", { name: "Nora Network's CRO-Brain" })).toHaveAttribute("aria-pressed", "true");
+  await expect(pp.getByRole("heading", { name: "Try Rally free" })).toBeVisible();
+  await expect(pp.getByText("Or ask a question first")).toHaveCount(0);
   await pub.close();
 
-  // A visitor on the website chat can pick a CRO's AI before the conversation starts.
-  const visitor = await browser.newContext();
-  const v = await visitor.newPage();
-  await v.goto("/sign-in");
-  await v.getByText("Or ask a question first").click();
-  const who = v.getByRole("group", { name: "Who to talk to" });
-  await expect(who.getByRole("button", { name: "The Rally Collective Brain" })).toHaveAttribute("aria-pressed", "true");
-  await who.getByRole("button", { name: "Nora Network's CRO-Brain" }).click();
-  await expect(who.getByRole("button", { name: "Nora Network's CRO-Brain" })).toHaveAttribute("aria-pressed", "true");
-  await visitor.close();
 
   for (const x of [f, omar, nora, admin]) await x.ctx.close();
 });

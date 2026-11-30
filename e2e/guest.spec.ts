@@ -7,7 +7,17 @@ import { E2E_DATABASE_URL } from "../playwright.config";
  * there's a recommendation, which stays blurred until it's given; signing in turns it all into an
  * account, a company and a saved conversation.
  */
-test("a visitor talks it through, unlocks the recommendation with an email, and keeps it after signing in", async ({ browser }) => {
+// The landing page's website chat ("Or ask a question first") was removed on Nov 30, 2026: visitors give
+// their email first. The guest-chat tests below are kept, skipped, in case the chat comes back.
+test("the landing page asks for an email first, with no website chat", async ({ page }) => {
+  await page.goto("/sign-in");
+  await expect(page.getByRole("heading", { name: "Try Rally free" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("button", { name: "Get Access to Rally" })).toBeVisible();
+  await expect(page.getByText("Or ask a question first")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "How can we help you grow?" })).toHaveCount(0);
+});
+
+test.skip("a visitor talks it through, unlocks the recommendation with an email, and keeps it after signing in", async ({ browser }) => {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   await page.goto("/sign-in");
@@ -146,7 +156,7 @@ test("a visitor talks it through, unlocks the recommendation with an email, and 
  * Chatting on the landing page and then signing up with "Get Access to Rally" (no email in the chat):
  * whatever Rally already heard isn't asked again, and the conversation comes along.
  */
-test("signing up from the landing page after a partial chat only asks what Rally hasn't heard", async ({ browser }) => {
+test.skip("signing up from the landing page after a partial chat only asks what Rally hasn't heard", async ({ browser }) => {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   await page.goto("/sign-in");
@@ -170,7 +180,7 @@ test("signing up from the landing page after a partial chat only asks what Rally
 });
 
 /** However the sign-in link lands (here, the home page), a finished website chat skips Step 2 and opens as the conversation. */
-test("after a full landing-page chat, signing in by any route opens the conversation, not Step 2", async ({ browser }) => {
+test.skip("after a full landing-page chat, signing in by any route opens the conversation, not Step 2", async ({ browser }) => {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   await page.goto("/sign-in");

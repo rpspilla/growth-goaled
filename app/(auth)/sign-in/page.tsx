@@ -11,13 +11,13 @@ export const metadata: Metadata = { title: "Rally · Your CRO. Ready when you ar
 export const maxDuration = 300;
 
 /**
- * The way in: "How can we help you grow?" as a conversation; returning users sign in below it.
+ * The way in: the Rally landing (email first, then the next steps); returning users sign in below it.
  * With ?next= (a link in one of our emails, e.g. "your action plan is ready") it's a sign-in that
- * lands there, or straight there when already signed in. ?cro=<slug> (from a public CRO page) starts
- * the chat with that CRO's AI chosen.
+ * lands there, or straight there when already signed in. ?cro=<slug> (from a public CRO page) is
+ * accepted but no longer changes the page: the website chat it used to open was removed (Nov 30, 2026).
  */
 export default async function SignInPage({ searchParams }: { searchParams: Promise<{ next?: string; cro?: string }> }) {
-  const { next: raw, cro } = await searchParams;
+  const { next: raw } = await searchParams;
   const next = raw ? safeNextPath(raw) : null;
   if (next && next !== "/") {
     if (await getCurrentUser()) redirect(next);
@@ -27,5 +27,5 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
       </AuthShell>
     );
   }
-  return <RallyLanding cro={cro} />;
+  return <RallyLanding />;
 }
