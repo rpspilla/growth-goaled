@@ -20,7 +20,7 @@ import { clearBusinessUpdate, setBusinessUpdateDate } from "@/lib/data/business-
 import { createContract, createContractFromFile, readContractFile, removeContract, updateContract, updateContractDetails } from "@/lib/data/contracts";
 import { after } from "next/server";
 import { postAdvisorNote } from "@/lib/data/chat";
-import { createCorrection } from "@/lib/data/cro";
+import { adoptAnswer, createCorrection } from "@/lib/data/cro";
 import { processDocument } from "@/lib/data/documents";
 import { db, schema } from "@/lib/db";
 import { and, eq } from "drizzle-orm";
@@ -339,6 +339,20 @@ export async function advisorNoteAction(companyId: string, conversationId: strin
   if (result.ok) {
     revalidatePath(`/advisor/companies/${companyId}/conversations/${conversationId}`);
     revalidatePath(`/chat/${conversationId}`);
+  }
+  return result.ok ? { ok: true } : { ok: false, error: result.error };
+}
+
+/** Adopt one AI answer as the CRO's own position (edited as they'd say it): a record attributed to them, submitted for review. */
+export async function adoptAnswerAction(companyId: string, messageId: string, _prev: { ok: true } | { ok: false; error: string } | null, form: FormData): Promise<{ ok: true } | { ok: false; error: string }> {
+  const ctx = await managed(companyId);
+  if (!ctx) return { ok: false, error: "That company isn't available." };
+  if (!z.uuid().safeParse(messageId).success) return { ok: false, error: "That answer wasn't found." };
+  const result = await adoptAnswer(ctx.user, { kind: "message", company: ctx.company, messageId }, { answer: String(form.get("answer") ?? "") });
+  if (result.ok) {
+    revalidatePath("/advisor/intelligence", "layout");
+    revalidatePath("/advisor/quality");
+    revalidatePath(`/advisor/companies/${companyId}`, "layout");
   }
   return result.ok ? { ok: true } : { ok: false, error: result.error };
 }

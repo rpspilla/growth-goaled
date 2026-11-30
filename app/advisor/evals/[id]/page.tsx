@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ActionForm } from "@/components/advisor/ActionForm";
 import { EvalRunner } from "@/components/advisor/EvalRunner";
 import { requireRole } from "@/lib/auth/session";
+import { unbacked } from "@/lib/data/cro";
 import { evalRunDetail } from "@/lib/data/evals";
 import { averages, criteriaFor } from "@/lib/evals";
-import { advanceEvalAction } from "../actions";
+import { adoptEvalAnswerAction, advanceEvalAction } from "../actions";
 
 export const metadata = { title: "Evaluation run" };
 export const maxDuration = 300;
@@ -66,6 +68,11 @@ export default async function EvalRunPage({ params }: { params: Promise<{ id: st
                   <span className="text-sm" style={r?.error ? { color: "var(--red)" } : muted}>{!r ? "Waiting" : r.error ? `Failed: ${r.error}` : r.scores ? "Scored" : "Answering…"}</span>
                 </div>
                 <p className="text-sm" style={muted}>{s.situation}</p>
+                {r?.answer && unbacked(r.answer.used) && (
+                  <p className="inline-block text-xs font-semibold px-2 py-0.5 rounded-full" style={{ background: "var(--amber-muted)", color: "var(--amber)" }}>
+                    No CRO judgment behind this answer
+                  </p>
+                )}
                 {r?.answer && (
                   <details>
                     <summary className="text-sm link cursor-pointer">The answer and its scores</summary>
@@ -85,6 +92,15 @@ export default async function EvalRunPage({ params }: { params: Promise<{ id: st
                         </tbody>
                       </table>
                     </div>
+                  </details>
+                )}
+                {r?.answer && (
+                  <details>
+                    <summary className="text-sm link cursor-pointer">Adopt this answer as mine</summary>
+                    <ActionForm action={adoptEvalAnswerAction.bind(null, run.id, r.id)} submit="Adopt as my answer" label={`Adopt the answer to ${s.key}`} className="space-y-2 mt-2">
+                      <textarea name="answer" rows={8} maxLength={6000} required defaultValue={[r.answer.reply, card?.recommendation ? `Recommendation: ${card.recommendation}` : ""].filter(Boolean).join("\n\n")} aria-label="Your answer" className="field w-full" />
+                      <p className="text-xs" style={muted}>Edit it into your own words. It becomes your answer to {s.key}, attributed to you and submitted for review.</p>
+                    </ActionForm>
                   </details>
                 )}
               </li>

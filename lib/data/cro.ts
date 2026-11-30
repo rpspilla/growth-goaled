@@ -4,6 +4,7 @@ import { db, schema } from "@/lib/db";
 import type { Company, CroIntelligence, CroPhilosophy, CroProfile, CroStyle, User } from "@/lib/db/schema";
 import { track } from "@/lib/events";
 import { draftBio, draftVoice } from "@/lib/ai/cro-profile";
+import { CATEGORY_EXPERTISE } from "@/lib/workbook";
 import { INTELLIGENCE_TYPES, PHILOSOPHY_FIELDS, STYLE_FIELDS, TOPIC_EXPERTISE, VOICE_QUESTIONS, matchCros, selectIntelligence, slugify, type IntelligenceBundle, type Query, type RecordForRetrieval } from "@/lib/cro";
 
 /**
@@ -500,6 +501,140 @@ export async function createCorrection(actor: Pick<User, "id" | "role">, company
   if (mine) await db.insert(schema.croIntelligenceContributors).values({ recordId: r!.id, croId: mine.id, stance: "author" });
   await track("cro_correction", { userId: actor.id, companyId: company.id, props: {} });
   return { ok: true, id: r!.id };
+}
+
+// ---------------------------------------------------------------------------
+// Adopting an AI answer (Nov 30, 2026)
+// ---------------------------------------------------------------------------
+
+/** True when an AI answer drew on no CRO intelligence record: no CRO judgment stood behind it. */
+export const unbacked = (used: string[] | null | undefined) => !used || used.length === 0;
+
+/**
+ * A CRO adopts an AI answer as their own position (the opposite of a correction): the answer, as
+ * they edited it, becomes a record attributed to their CRO profile, submitted for review like any
+ * other. Once another CRO or an admin validates it, it feeds that CRO's CRO-Brain and the Collective.
+ * From a founder conversation (`message`) or an evaluation answer (`eval`, recorded as their answer
+ * to that workbook scenario, so it fills the gap in their workbook). Adopting needs a CRO profile:
+ * the record has to belong to someone.
+ */
+export async function adoptAnswer(
+  actor: Pick<User, "id" | "role">,
+  from: { kind: "message"; company: Pick<Company, "id" | "stage" | "industry" | "name">; messageId: string } | { kind: "eval"; resultId: string },
+  input: { answer: string },
+): Promise<Result<{ id: string }>> {
+  const answer = clean(input.answer, 6000);
+  if (!answer) return { ok: false, error: "Write the answer you want to stand behind." };
+  const mine = await croForUser(actor.id);
+  if (!mine) return { ok: false, error: "Adopting needs a CRO profile linked to your login. Ask an admin." };
+
+  let values: Omit<typeof schema.croIntelligence.$inferInsert, "primaryCroId" | "createdBy" | "status" | "evidence" | "classification">;
+  if (from.kind === "message") {
+    const [m] = await db
+      .select({ id: schema.conversationMessages.id, role: schema.conversationMessages.role, title: schema.conversations.title, topic: schema.conversations.topic })
+      .from(schema.conversationMessages)
+      .innerJoin(schema.conversations, eq(schema.conversations.id, schema.conversationMessages.conversationId))
+      .where(and(eq(schema.conversationMessages.id, from.messageId), eq(schema.conversations.companyId, from.company.id)))
+      .limit(1);
+    if (!m || m.role !== "assistant") return { ok: false, error: "That answer wasn't found." };
+    const [already] = await db
+      .select({ id: schema.croIntelligence.id })
+      .from(schema.croIntelligence)
+      .where(and(eq(schema.croIntelligence.fromMessageId, m.id), eq(schema.croIntelligence.primaryCroId, mine.id), ne(schema.croIntelligence.type, "correction")))
+      .limit(1);
+    if (already) return { ok: false, error: "You've already adopted this answer. Edit it in the intelligence library." };
+    const question = scrub(m.title, from.company.name);
+    values = {
+      type: "scenario",
+      category: "Adopted answer",
+      title: `Adopted: ${question}`.slice(0, 200),
+      content: [`Founder question: ${question}`, "", `Answer: ${scrub(answer, from.company.name)}`].join("\n"),
+      tags: ["adopted"],
+      expertise: [...(TOPIC_EXPERTISE[m.topic] ?? [])],
+      stages: from.company.stage ? [from.company.stage] : [],
+      industries: from.company.industry ? [from.company.industry] : [],
+      source: "Adopted from a Rally answer",
+      fromMessageId: m.id,
+    };
+  } else {
+    const [r] = await db
+      .select({ id: schema.evalResults.id, key: schema.evalScenarios.key, category: schema.evalScenarios.category, stage: schema.evalScenarios.stage, situation: schema.evalScenarios.situation, question: schema.evalScenarios.question })
+      .from(schema.evalResults)
+      .innerJoin(schema.evalScenarios, eq(schema.evalScenarios.id, schema.evalResults.scenarioId))
+      .where(eq(schema.evalResults.id, from.resultId))
+      .limit(1);
+    if (!r) return { ok: false, error: "That answer wasn't found." };
+    const [already] = await db
+      .select({ id: schema.croIntelligence.id })
+      .from(schema.croIntelligence)
+      .where(and(eq(schema.croIntelligence.primaryCroId, mine.id), eq(schema.croIntelligence.sourceKey, r.key)))
+      .limit(1);
+    if (already) return { ok: false, error: `You already have an answer to ${r.key}. Edit it in the intelligence library.` };
+    const category = (r.category ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    values = {
+      type: "scenario",
+      category: r.category,
+      title: `${r.key}: ${r.question}`.slice(0, 200),
+      content: [`Founder situation (${r.stage || "any stage"}): ${r.situation}`, `Founder question: ${r.question}`, "", `Answer: ${answer}`].join("\n"),
+      tags: [...new Set([r.key.toLowerCase(), category, "adopted"].filter(Boolean))],
+      expertise: [...(CATEGORY_EXPERTISE[category] ?? [])],
+      stages: r.stage ? [r.stage] : [],
+      source: "Adopted from an evaluation answer",
+      sourceKey: r.key,
+    };
+  }
+  const [rec] = await db
+    .insert(schema.croIntelligence)
+    .values({ ...values, primaryCroId: mine.id, classification: "individual", status: "submitted", evidence: "experience", createdBy: actor.id })
+    .returning({ id: schema.croIntelligence.id });
+  await db.insert(schema.croIntelligenceContributors).values({ recordId: rec!.id, croId: mine.id, stance: "author" });
+  await track("cro_answer_adopted", { userId: actor.id, companyId: from.kind === "message" ? from.company.id : undefined, props: { from: from.kind } });
+  return { ok: true, id: rec!.id };
+}
+
+/** Of these answers, which a CRO has already adopted or corrected, and the record it became. */
+export async function reviewedAnswers(messageIds: string[]): Promise<Map<string, { id: string; type: CroIntelligence["type"]; cro: string | null }>> {
+  const ids = [...new Set(messageIds)];
+  if (!ids.length) return new Map();
+  const rows = await db
+    .select({ id: schema.croIntelligence.id, type: schema.croIntelligence.type, messageId: schema.croIntelligence.fromMessageId, cro: schema.croProfiles.name })
+    .from(schema.croIntelligence)
+    .leftJoin(schema.croProfiles, eq(schema.croProfiles.id, schema.croIntelligence.primaryCroId))
+    .where(inArray(schema.croIntelligence.fromMessageId, ids));
+  return new Map(rows.flatMap((r) => (r.messageId ? [[r.messageId, { id: r.id, type: r.type, cro: r.cro }] as const] : [])));
+}
+
+export type UnbackedAnswer = { messageId: string; conversationId: string; companyId: string; company: string; question: string; excerpt: string; at: Date };
+
+/**
+ * The review list on the CRO-Brain quality page: recent AI answers to founders that drew on no CRO
+ * record and that no CRO has adopted or corrected yet. Advisors see their companies; admins all.
+ * Sample companies are left out.
+ */
+export async function unbackedAnswers(actor: Pick<User, "id" | "role">, limit = 30): Promise<UnbackedAnswer[]> {
+  const rows = await db
+    .select({
+      messageId: schema.conversationMessages.id,
+      used: schema.conversationMessages.intelligenceIds,
+      content: schema.conversationMessages.content,
+      at: schema.conversationMessages.createdAt,
+      conversationId: schema.conversations.id,
+      question: schema.conversations.title,
+      companyId: schema.companies.id,
+      company: schema.companies.name,
+    })
+    .from(schema.conversationMessages)
+    .innerJoin(schema.conversations, eq(schema.conversations.id, schema.conversationMessages.conversationId))
+    .innerJoin(schema.companies, eq(schema.companies.id, schema.conversations.companyId))
+    .where(and(eq(schema.conversationMessages.role, "assistant"), eq(schema.companies.isSample, false), actor.role === "admin" ? undefined : eq(schema.companies.advisorId, actor.id)))
+    .orderBy(desc(schema.conversationMessages.createdAt))
+    .limit(500);
+  const candidates = rows.filter((r) => unbacked(r.used));
+  const reviewed = await reviewedAnswers(candidates.map((r) => r.messageId));
+  return candidates
+    .filter((r) => !reviewed.has(r.messageId))
+    .slice(0, limit)
+    .map((r) => ({ messageId: r.messageId, conversationId: r.conversationId, companyId: r.companyId, company: r.company, question: r.question, excerpt: r.content.replace(/\s+/g, " ").slice(0, 220), at: r.at }));
 }
 
 export type ConflictView = { id: string; otherId: string; otherTitle: string; otherCro: string; why: string; status: "suggested" | "confirmed" | "dismissed" };

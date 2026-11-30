@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth/session";
+import { unbackedAnswers } from "@/lib/data/cro";
 import { qualityReport, type QualityRow } from "@/lib/data/quality";
 
 export const metadata = { title: "CRO-Brain quality" };
@@ -45,8 +46,8 @@ function Table({ label, first, rows }: { label: string; first: string; rows: Qua
  * founders did with the advice: committed to it, rated it, and how the commitments went.
  */
 export default async function QualityPage() {
-  await requireRole(["advisor", "admin"]);
-  const { topics, cros, records, contributions } = await qualityReport();
+  const user = await requireRole(["advisor", "admin"]);
+  const [{ topics, cros, records, contributions }, waiting] = await Promise.all([qualityReport(), unbackedAnswers(user)]);
   return (
     <div className="page space-y-8">
       <header>
@@ -55,6 +56,28 @@ export default async function QualityPage() {
           What founders did with the advice: how often a recommendation became commitments, how they rated it, and how the commitments went. Pushed back means rated incorrect, incomplete, not relevant or disagree. Sample companies are left out.
         </p>
       </header>
+      <section className="space-y-2" aria-label="Answers with no CRO judgment">
+        <h2 className="text-lg font-semibold" style={fg}>Answers with no CRO judgment behind them{waiting.length ? ` · ${waiting.length}` : ""}</h2>
+        <p className="text-sm max-w-3xl" style={muted}>
+          Recent answers to founders that drew on no CRO&apos;s record. Open one to adopt it as your answer (edited in your words) or correct it. Either becomes a record for review; once validated, the AI uses it next time.
+        </p>
+        {waiting.length ? (
+          <ul className="surface divide-y text-sm" style={{ borderColor: "var(--border)" }}>
+            {waiting.map((a) => (
+              <li key={a.messageId} className="p-3 space-y-1" style={{ borderColor: "var(--border)" }}>
+                <div className="flex items-center gap-3 flex-wrap">
+                  <Link href={`/advisor/companies/${a.companyId}/conversations/${a.conversationId}#m-${a.messageId}`} className="link font-semibold">{a.question}</Link>
+                  <span style={muted}>{a.company} · {a.at.toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
+                </div>
+                <p style={muted}>{a.excerpt}{a.excerpt.length >= 220 ? "…" : ""}</p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="surface p-4 text-sm" style={muted}>None waiting: every recent answer drew on a CRO&apos;s record or has been adopted or corrected.</p>
+        )}
+      </section>
+
       <section className="space-y-2">
         <h2 className="text-lg font-semibold" style={fg}>By question</h2>
         <Table label="By question" first="Question" rows={topics} />

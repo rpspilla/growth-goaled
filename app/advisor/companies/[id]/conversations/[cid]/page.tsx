@@ -6,10 +6,10 @@ import { CommitmentList } from "@/components/projects/CommitmentList";
 import { commitmentItems } from "@/lib/commitments";
 import { getConversation } from "@/lib/data/chat";
 import { companyCommitments } from "@/lib/data/commitments";
-import { attributionFor, getCroProfile } from "@/lib/data/cro";
+import { attributionFor, getCroProfile, reviewedAnswers, unbacked } from "@/lib/data/cro";
 import { companyProjects, today } from "@/lib/data/projects";
 import { companyContext } from "../../context";
-import { advisorNoteAction, correctionAction } from "../../actions";
+import { adoptAnswerAction, advisorNoteAction, correctionAction } from "../../actions";
 
 export const metadata = { title: "Conversation" };
 
@@ -27,10 +27,11 @@ export default async function AdvisorConversationPage({ params }: { params: Prom
   if (!/^[0-9a-f-]{36}$/.test(cid)) notFound();
   const view = await getConversation(company, cid);
   if (!view) notFound();
-  const [cro, projects, commitments] = await Promise.all([
+  const [cro, projects, commitments, reviewed] = await Promise.all([
     view.conversation.croId ? getCroProfile(view.conversation.croId) : Promise.resolve(null),
     companyProjects(company),
     companyCommitments(company).then((all) => all.filter((c) => c.conversationId === view.conversation.id)),
+    reviewedAnswers(view.messages.filter((m) => m.role === "assistant").map((m) => m.id)),
   ]);
   const sources = await attributionFor([...view.recommendations.values()].flatMap((r) => (r.card.sources ?? []).map((x) => x.id)));
   const informedBy = (card: { sources?: { id: string; how: string }[] }) =>
@@ -53,13 +54,36 @@ export default async function AdvisorConversationPage({ params }: { params: Prom
       <ol aria-label="Conversation" className="space-y-4">
         {view.messages.map((m) => {
           const rec = m.recommendationId ? view.recommendations.get(m.recommendationId) : undefined;
+          const done = reviewed.get(m.id);
           return (
-            <li key={m.id} className="space-y-3">
+            <li key={m.id} id={`m-${m.id}`} className="space-y-3 scroll-mt-6">
               <div className="rounded-xl px-4 py-3" style={{ background: m.role === "user" ? "var(--muted)" : m.role === "advisor" ? "var(--green-muted)" : "transparent", border: m.role === "assistant" ? "1px solid var(--border)" : undefined }}>
                 <div className="text-sm font-semibold mb-1" style={{ color: m.role === "advisor" ? "var(--green)" : "var(--muted-foreground)" }}>
                   {m.role === "user" ? "Founder" : m.role === "advisor" ? `Advisor${m.authorId && view.authors.get(m.authorId) ? ` · ${view.authors.get(m.authorId)}` : ""}` : cro ? `${cro.name}'s CRO-Brain` : "AI CRO"}
                 </div>
                 <div className="text-base whitespace-pre-wrap" style={fg}>{m.content}</div>
+                {m.role === "assistant" && unbacked(m.intelligenceIds) && !done && (
+                  <p className="mt-2 inline-block text-xs font-semibold px-2 py-0.5 rounded-full" style={{ background: "var(--amber-muted)", color: "var(--amber)" }}>
+                    No CRO judgment behind this answer: adopt it or correct it
+                  </p>
+                )}
+                {m.role === "assistant" && done && (
+                  <p className="mt-2 text-sm">
+                    <Link href={`/advisor/intelligence/${done.id}`} className="link">
+                      ✓ {done.type === "correction" ? "Corrected" : "Adopted"}
+                      {done.cro ? ` by ${done.cro}` : ""} →
+                    </Link>
+                  </p>
+                )}
+                {m.role === "assistant" && !done && (
+                  <details className="mt-2">
+                    <summary className="text-sm link cursor-pointer">Adopt this answer</summary>
+                    <ActionForm action={adoptAnswerAction.bind(null, company.id, m.id)} submit="Adopt as my answer" label="Adopt this answer" className="space-y-2 mt-2">
+                      <textarea name="answer" rows={8} maxLength={6000} required defaultValue={m.content} aria-label="Your answer" className="field w-full" />
+                      <p className="text-xs" style={muted}>Edit it into your own words. It becomes a record attributed to you and submitted for review. Once validated, your CRO-Brain and the Collective use it.</p>
+                    </ActionForm>
+                  </details>
+                )}
                 {m.role === "assistant" && (
                   <details className="mt-2">
                     <summary className="text-sm link cursor-pointer">Correct this answer</summary>
