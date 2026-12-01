@@ -2,7 +2,7 @@
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { eq } from "drizzle-orm";
 
-const h = vi.hoisted(() => ({ db: null as unknown as Record<string | symbol, unknown>, inputs: [] as unknown[] }));
+const h = vi.hoisted(() => ({ db: null as unknown as Record<string | symbol, unknown>, inputs: [] as unknown[], impactInputs: [] as unknown[], impactFails: false }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", async () => {
   const schema = await import("@/lib/db/schema");
@@ -13,6 +13,18 @@ vi.mock("@/lib/ai/chat", async (original) => {
   return {
     ...actual,
     chatTurn: async (input: import("@/lib/ai/chat").ChatInput) => (h.inputs.push(input), { output: actual.fakeChat(input), model: "test-model", tokensIn: 10, tokensOut: 20 }),
+  };
+});
+
+vi.mock("@/lib/ai/impact", async (original) => {
+  const actual = await original<typeof import("@/lib/ai/impact")>();
+  return {
+    ...actual,
+    impactTurn: async (input: import("@/lib/ai/impact").ImpactInput) => {
+      h.impactInputs.push(input);
+      if (h.impactFails) throw new Error("400 The compiled grammar is too large");
+      return actual.fakeImpact(input);
+    },
   };
 });
 
@@ -43,6 +55,7 @@ beforeEach(async () => {
   [founder] = (await db().insert(schema.users).values([{ email: "f@co.test", authUserId: "f", role: "founder" }]).returning()) as [User];
   [co, other] = (await db().insert(schema.companies).values([{ name: "Chat Co", stage: "Seed", industry: "Fintech", employees: 12 }, { name: "Other Co" }]).returning()) as [Company, Company];
   h.inputs.length = 0;
+  h.impactFails = false;
   delete process.env.CHAT_DAILY_LIMIT;
 });
 
@@ -111,8 +124,19 @@ describe("conversations", () => {
     expect(shown.improve.length).toBeGreaterThan(0);
     // The model is told what's been shown; the same assessment again isn't stored.
     await sendMessage(founder, co, id, "What next?");
-    expect((h.inputs.at(-1) as ChatInput).impactsShown).toHaveLength(1);
+    expect((h.impactInputs.at(-1) as import("@/lib/ai/impact").ImpactInput).impactsShown).toHaveLength(1);
     expect((await getConversation(co, id))!.messages.at(-1)!.impact).toBeNull();
+  });
+
+  it("still answers when Decision Impact fails: the answer is saved without a card", async () => {
+    const id = await start();
+    h.impactFails = true;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await sendMessage(founder, co, id, "We have 3 reps and a $20k ACV.")).toEqual({ ok: true });
+    const last = (await getConversation(co, id))!.messages.at(-1)!;
+    expect(last.role).toBe("assistant");
+    expect(last.impact).toBeNull();
+    expect(last.recommendationId).not.toBeNull();
   });
 
   it("feedback is recorded against the recommendation", async () => {

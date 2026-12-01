@@ -12,6 +12,7 @@ import { registerDocument } from "./documents";
 import { sendEmail } from "@/lib/email";
 import { intelligenceFor, publishedCro } from "./cro";
 import { impactFrom, type DecisionImpact } from "@/lib/decision-impact";
+import { impactTurn } from "@/lib/ai/impact";
 
 /** Founder messages per company per rolling 24 hours (CHAT_DAILY_LIMIT, default 80): chat is free, so it's capped. */
 export const chatDailyLimit = () => {
@@ -232,9 +233,14 @@ export async function sendMessage(user: User, company: Company, conversationId: 
   // Decision Impact cards already shown here, so the same decision isn't shown again without a material change.
   const impactsShown = view.messages.flatMap((m) => (m.impact ? [m.impact as DecisionImpact] : []));
 
+  // Decision Impact runs alongside the answer; if it fails, the answer still goes out without a card.
+  const impactCall = impactTurn({ topic, context, history, intelligence, impactsShown }).catch((err) => {
+    if (!isAiConfigError(err)) console.error("[chat] Decision Impact failed", err);
+    return null;
+  });
   let result;
   try {
-    result = await chatTurn({ topic, context, history, plan, intelligence, secondOpinionOf, impactsShown, nudge: nudgeDue(history.filter((t) => t.role === "user").length, Boolean(plan)) });
+    result = await chatTurn({ topic, context, history, plan, intelligence, secondOpinionOf, nudge: nudgeDue(history.filter((t) => t.role === "user").length, Boolean(plan)) });
   } catch (err) {
     console.error("[chat] Turn failed", err);
     const error = err instanceof ChatError ? err.message : isAiConfigError(err) ? "Answers aren't available right now. Your message is saved; try again shortly." : "Something went wrong. Your message is saved; try again.";
@@ -246,7 +252,7 @@ export async function sendMessage(user: User, company: Company, conversationId: 
   const used = output.intelligence_used.filter((u, i, all) => given.has(u.id) && all.findIndex((x) => x.id === u.id) === i).map((u) => ({ id: u.id, how: u.how.slice(0, 300) }));
 
   // Decision Impact: shown only after the code checks (sourced comparisons, assumptions behind estimates, no repeats).
-  const impact = impactFrom(output.decision_impact, {
+  const impact = impactFrom(await impactCall, {
     records: new Map((intelligence?.records ?? []).map((r) => [r.id, `${r.title} · ${r.primaryCroName ?? "Rally Collective position"}`])),
     compensation: context.compensationData.map((c) => c.source),
   }, impactsShown);
