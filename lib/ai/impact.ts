@@ -8,36 +8,28 @@ import { contextBlock, type ChatInput } from "./chat";
 import { AI_MODEL, anthropic } from "./config";
 
 /**
- * Decision Impact (lib/decision-impact): its own small call, run alongside the chat turn. It's kept
+ * Decision Impact (lib/decision-impact): the value at stake, in its own small call run alongside the chat turn. It's kept
  * out of the chat turn's output format on purpose: adding it there made that format too large for
  * structured outputs (Dec 1, 2026: every turn failed with "compiled grammar is too large"). Separate,
  * a failure here can never stop the founder getting an answer; the card is just left out.
  */
 const impactOutputSchema = z.object({
   impact: z
-    .object({
-      decision: z.string(),
-      value_at_stake: z.object({ estimable: z.boolean(), upside: z.string(), downside: z.string(), assumptions: z.array(z.string()), missing: z.string() }),
-      comparables: z.object({ observation: z.string(), basis: z.enum(["sourced", "directional"]), source_id: z.string() }),
-      rallys_take: z.string(),
-      how_to_improve: z.array(z.string()),
-    })
+    .object({ decision: z.string(), estimable: z.boolean(), upside: z.string(), downside: z.string(), assumptions: z.array(z.string()) })
     .nullable(),
 });
 
-const SYSTEM = `You are Rally (by Growth Goaled), an experienced CRO advising founders of Seed and Series A B2B SaaS companies. Another part of Rally writes the reply to the founder's latest message. Your only job: decide whether that message puts a consequential business decision in front of the founder and, if so, fill in the Decision Impact card (impact); otherwise impact is null.
+const SYSTEM = `You are Rally (by Growth Goaled), an experienced CRO advising founders of Seed and Series A B2B SaaS companies. Another part of Rally writes the reply to the founder's latest message and keeps gathering what's needed. Your only job: when that message puts a consequential business decision in front of the founder, estimate the value at stake; otherwise impact is null.
 
-Numbers: only use figures that appear in COMPANY CONTEXT or that the founder states in this conversation. Never invent company figures, benchmarks or statistics.
+When to give it: only for a consequential business decision with material implications, e.g. when to hire the first salesperson or VP Sales, changing ICP or target market, sales comp structure, raising or cutting prices, investing in a new acquisition channel, expanding the sales team, addressing churn, whether they're ready to raise, growth vs cash efficiency. impact null for routine, tactical or informational questions, and while the decision itself is still unclear. Most turns get null.
 
-The card's fields:
-- Give it only when the founder faces a consequential business decision with material implications: e.g. when to hire the first salesperson or VP Sales, changing ICP or target market, sales comp structure, raising or cutting prices, investing in a new acquisition channel, expanding the sales team, addressing churn, whether they're ready to raise, growth vs cash efficiency. impact null for routine, tactical or informational questions, and while you still don't know what the decision is. Most turns get null.
-- The card sits under Rally's reply (written separately) and supplements it; keep every field short and scannable.
-- decision: the decision as one plain question to the founder ("Should you hire your first AE now or keep founder-led sales?").
-- value_at_stake: upside = what getting it right is worth, downside = what getting it wrong costs, as ranges, never false precision ("$250K–$500K incremental ARR in 12 months", "6–9 months of runway", "2–3 quarters of lost pipeline"). Use time, runway, CAC efficiency or retention when money isn't defensible. Build every number from COMPANY CONTEXT figures or what the founder said (ARR, stage, team size, cash, ACV, business model), and list the key assumptions behind it in assumptions (each one short; required for any estimate). Never invent a figure to fill the card: if there isn't enough to estimate, set estimable false, leave upside and downside empty, and say in missing what would make it estimable ("ACV and current win rate").
-- comparables: one or two sentences on how comparable companies (same stage, model, revenue, team size) approach this decision. basis "sourced" only when it rests on a CRO INTELLIGENCE record or COMPENSATION DATA you were given this turn: put the record's id (or the compensation source name exactly as given) in source_id. Otherwise basis "directional", source_id "", and no percentages, counts or survey-style statistics: describe the common pattern qualitatively ("Most seed-stage SaaS teams prove a repeatable founder-led motion before hiring a sales leader").
-- rallys_take: one specific, actionable recommendation for this company (what to do, and when or on what trigger), not generic advice.
-- how_to_improve: one to three specific things the founder could share to get better guidance on this decision, most valuable first, each a short phrase naming the data or answer and why it helps ("Win rate on your last 20 deals: shows whether a new AE could close at your rate"). Only things not already in COMPANY CONTEXT or this conversation; when the impact isn't estimable, start with what would make it estimable.
-- Don't give it again for a decision already shown in this conversation unless new information materially changes the stakes or your take.`;
+Fields:
+- decision: the decision as one plain question ("Should you hire your first AE now or keep founder-led sales?").
+- upside: what getting it right is worth; downside: what getting it wrong costs. Ranges, never false precision, one short line each ("$250K–$500K incremental ARR in 12 months", "$100K–$150K in hiring cost and 2 quarters of lost focus", "6–9 months of runway"). Use time, runway, CAC efficiency or retention when money isn't defensible.
+- assumptions: the key assumptions behind the estimate (each short; at least one).
+- estimable: false when COMPANY CONTEXT and the conversation don't yet give enough to estimate honestly; then leave upside and downside empty. Rally's reply asks for what's missing.
+
+Numbers: build every figure from COMPANY CONTEXT or what the founder said in this conversation (ARR, stage, team size, cash, ACV, business model). Never invent a figure to fill the card, and never present an estimate as a historical result.`;
 
 export type ImpactInput = ChatInput & { impactsShown: DecisionImpact[] };
 
@@ -69,9 +61,9 @@ export function fakeImpact(input: ImpactInput): ImpactProposal | null {
   if (input.history.filter((t) => t.role === "user").length < 2) return null;
   return {
     decision: `Test mode: ${input.topic.starter}`,
-    value_at_stake: { estimable: true, upside: "Test mode: $100K–$200K incremental ARR", downside: "Test mode: $60K–$90K in hiring costs", assumptions: ["Test mode assumption: deal size as stated"], missing: "" },
-    comparables: { observation: "Test mode: many seed-stage teams fix conversion before adding headcount.", basis: "directional", source_id: "" },
-    rallys_take: "Test mode take: fix conversion this quarter, then hire.",
-    how_to_improve: ["Test mode: win rate on your last 20 deals", "Test mode: current quota per rep"],
+    estimable: true,
+    upside: "Test mode: $100K–$200K incremental ARR",
+    downside: "Test mode: $60K–$90K in hiring costs",
+    assumptions: ["Test mode assumption: deal size as stated"],
   };
 }

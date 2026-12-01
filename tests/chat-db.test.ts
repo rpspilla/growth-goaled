@@ -119,9 +119,7 @@ describe("conversations", () => {
     await sendMessage(founder, co, id, "We have 3 reps and a $20k ACV.");
     const shown = (await getConversation(co, id))!.messages.at(-1)!.impact!;
     expect(shown.decision).toContain("Should we hire more salespeople?");
-    expect(shown.stake.estimable).toBe(true);
-    expect(shown.peers?.basis).toBe("directional");
-    expect(shown.improve.length).toBeGreaterThan(0);
+    expect(shown.stake).toMatchObject({ upside: expect.stringContaining("ARR"), downside: expect.stringContaining("hiring"), assumptions: [expect.any(String)] });
     // The model is told what's been shown; the same assessment again isn't stored.
     await sendMessage(founder, co, id, "What next?");
     expect((h.impactInputs.at(-1) as import("@/lib/ai/impact").ImpactInput).impactsShown).toHaveLength(1);

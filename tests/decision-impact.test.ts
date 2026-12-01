@@ -1,80 +1,51 @@
 /** Decision Impact: what the model proposes vs what founders are shown (lib/decision-impact). */
 import { describe, expect, it } from "vitest";
-import { impactFrom, repeats, shownLine, type ImpactProposal, type ImpactSources } from "@/lib/decision-impact";
-
-const none: ImpactSources = { records: new Map(), compensation: [] };
-const sources: ImpactSources = { records: new Map([["rec-1", "Hire after repeatable founder sales · Jane Doe"]]), compensation: ["Carta (2026)"] };
+import { impactFrom, repeats, shownLine, type ImpactProposal } from "@/lib/decision-impact";
 
 const proposal = (over: Partial<ImpactProposal> = {}): ImpactProposal => ({
   decision: "Should you hire your first AE now or keep founder-led sales?",
-  value_at_stake: { estimable: true, upside: "$250K–$500K incremental ARR in 12 months", downside: "$100K–$150K in wasted hiring cost", assumptions: ["$25K ACV, as you stated", "6-month ramp"], missing: "" },
-  comparables: { observation: "Most seed-stage SaaS teams prove a repeatable founder-led motion before hiring a sales leader.", basis: "directional", source_id: "" },
-  rallys_take: "Hire one AE once you've closed 10 deals from a documented playbook.",
-  how_to_improve: ["Win rate on your last 20 deals", "How many deals you closed without being on the call"],
+  estimable: true,
+  upside: "$250K–$500K incremental ARR in 12 months",
+  downside: "$100K–$150K in wasted hiring cost",
+  assumptions: ["$25K ACV, as you stated", "6-month ramp"],
   ...over,
 });
 
 describe("impactFrom", () => {
-  it("shows a well-formed proposal as given", () => {
-    const i = impactFrom(proposal(), none)!;
-    expect(i.stake).toEqual({ estimable: true, upside: "$250K–$500K incremental ARR in 12 months", downside: "$100K–$150K in wasted hiring cost", assumptions: ["$25K ACV, as you stated", "6-month ramp"], missing: null });
-    expect(i.peers).toEqual({ observation: expect.stringContaining("founder-led"), basis: "directional", source: null });
-    expect(i.improve).toEqual(["Win rate on your last 20 deals", "How many deals you closed without being on the call"]);
+  it("shows a well-formed estimate", () => {
+    expect(impactFrom(proposal())).toEqual({
+      decision: "Should you hire your first AE now or keep founder-led sales?",
+      stake: { upside: "$250K–$500K incremental ARR in 12 months", downside: "$100K–$150K in wasted hiring cost", assumptions: ["$25K ACV, as you stated", "6-month ramp"] },
+    });
   });
 
-  it("returns nothing without a decision or a take", () => {
-    expect(impactFrom(null, none)).toBeNull();
-    expect(impactFrom(proposal({ decision: "  " }), none)).toBeNull();
-    expect(impactFrom(proposal({ rallys_take: "" }), none)).toBeNull();
+  it("shows no card when there's no proposal, no decision, or the stakes can't be estimated", () => {
+    expect(impactFrom(null)).toBeNull();
+    expect(impactFrom(proposal({ decision: "  " }))).toBeNull();
+    expect(impactFrom(proposal({ estimable: false }))).toBeNull();
+    expect(impactFrom(proposal({ upside: "", downside: " " }))).toBeNull();
   });
 
   it("never shows an estimate without the assumptions behind it", () => {
-    const i = impactFrom(proposal({ value_at_stake: { estimable: true, upside: "$1M ARR", downside: "$200K", assumptions: [], missing: "Win rate" } }), none)!;
-    expect(i.stake).toEqual({ estimable: false, upside: null, downside: null, assumptions: [], missing: "Win rate" });
+    expect(impactFrom(proposal({ assumptions: [] }))).toBeNull();
+    expect(impactFrom(proposal({ assumptions: [" "] }))).toBeNull();
   });
 
-  it("drops figures when the model says the impact can't be estimated", () => {
-    const i = impactFrom(proposal({ value_at_stake: { estimable: false, upside: "$1M", downside: "$1M", assumptions: ["x"], missing: "ACV and current win rate" } }), none)!;
-    expect(i.stake.upside).toBeNull();
-    expect(i.stake.missing).toBe("ACV and current win rate");
+  it("shows one side when only one can be estimated", () => {
+    expect(impactFrom(proposal({ upside: "" }))!.stake).toMatchObject({ upside: null, downside: "$100K–$150K in wasted hiring cost" });
   });
 
-  it("labels a comparison sourced only when it cites something Rally was given", () => {
-    const rec = impactFrom(proposal({ comparables: { observation: "CROs in the network wait for 10 founder-closed deals.", basis: "sourced", source_id: "rec-1" } }), sources)!;
-    expect(rec.peers).toEqual({ observation: expect.any(String), basis: "sourced", source: "Hire after repeatable founder sales · Jane Doe" });
-    const comp = impactFrom(proposal({ comparables: { observation: "Median first-AE base is $120K.", basis: "sourced", source_id: "Carta (2026)" } }), sources)!;
-    expect(comp.peers?.source).toBe("Carta (2026)");
-    const invented = impactFrom(proposal({ comparables: { observation: "Teams usually wait for a playbook.", basis: "sourced", source_id: "made-up" } }), sources)!;
-    expect(invented.peers).toEqual({ observation: "Teams usually wait for a playbook.", basis: "directional", source: null });
-  });
-
-  it("drops a directional comparison that presents statistics as research", () => {
-    for (const observation of ["62% of seed companies hire an AE first.", "7 out of 10 founders wait.", "About two-thirds of teams wait.", "3 in 10 hire a VP first."]) {
-      const i = impactFrom(proposal({ comparables: { observation, basis: "directional", source_id: "" } }), none)!;
-      expect(i.peers, observation).toBeNull();
-    }
-    const invented = impactFrom(proposal({ comparables: { observation: "62% of seed companies hire an AE first.", basis: "sourced", source_id: "nope" } }), sources)!;
-    expect(invented.peers).toBeNull();
-  });
-
-  it("lists at most three things to share to improve the guidance, without blanks or duplicates", () => {
-    const i = impactFrom(proposal({ how_to_improve: ["Win rate", " ", "win rate", "Quota per rep", "Ramp time", "Churn"] }), none)!;
-    expect(i.improve).toEqual(["Win rate", "Quota per rep", "Ramp time"]);
-    expect(impactFrom(proposal({ how_to_improve: [] }), none)!.improve).toEqual([]);
-  });
-
-  it("doesn't repeat the same decision unless the assessment changed", () => {
-    const first = impactFrom(proposal(), none)!;
-    expect(impactFrom(proposal(), none, [first])).toBeNull();
-    expect(impactFrom(proposal({ decision: "should you hire your FIRST AE now, or keep founder-led sales" }), none, [first])).toBeNull();
-    const changed = impactFrom(proposal({ value_at_stake: { ...proposal().value_at_stake, upside: "$400K–$700K incremental ARR" } }), none, [first]);
-    expect(changed?.stake.upside).toBe("$400K–$700K incremental ARR");
-    expect(impactFrom(proposal({ decision: "Should you raise prices 20%?" }), none, [first])).not.toBeNull();
+  it("doesn't repeat the same decision unless the stakes changed", () => {
+    const first = impactFrom(proposal())!;
+    expect(impactFrom(proposal(), [first])).toBeNull();
+    expect(impactFrom(proposal({ decision: "should you hire your FIRST AE now, or keep founder-led sales" }), [first])).toBeNull();
+    expect(impactFrom(proposal({ upside: "$400K–$700K incremental ARR" }), [first])?.stake.upside).toBe("$400K–$700K incremental ARR");
+    expect(impactFrom(proposal({ decision: "Should you raise prices 20%?" }), [first])).not.toBeNull();
     expect(repeats(first, [])).toBe(false);
   });
 
   it("tells the model what's been shown", () => {
     expect(shownLine([])).toBe("");
-    expect(shownLine([impactFrom(proposal(), none)!])).toContain("hire your first AE");
+    expect(shownLine([impactFrom(proposal())!])).toContain("hire your first AE");
   });
 });

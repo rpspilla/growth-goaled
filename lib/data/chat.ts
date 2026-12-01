@@ -251,11 +251,8 @@ export async function sendMessage(user: User, company: Company, conversationId: 
   const given = new Set(intelligence?.records.map((r) => r.id) ?? []);
   const used = output.intelligence_used.filter((u, i, all) => given.has(u.id) && all.findIndex((x) => x.id === u.id) === i).map((u) => ({ id: u.id, how: u.how.slice(0, 300) }));
 
-  // Decision Impact: shown only after the code checks (sourced comparisons, assumptions behind estimates, no repeats).
-  const impact = impactFrom(await impactCall, {
-    records: new Map((intelligence?.records ?? []).map((r) => [r.id, `${r.title} · ${r.primaryCroName ?? "Rally Collective position"}`])),
-    compensation: context.compensationData.map((c) => c.source),
-  }, impactsShown);
+  // Decision Impact: shown only with a real estimate and its assumptions, and not repeated unchanged (lib/decision-impact).
+  const impact = impactFrom(await impactCall, impactsShown);
 
   // Sequential writes: the production driver (neon-http) has no transactions. The answer is
   // written last, so a failure part-way leaves the founder's message unanswered and retryable.
