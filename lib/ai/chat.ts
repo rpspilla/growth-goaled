@@ -9,7 +9,7 @@ import type { ChatContext } from "@/lib/chat/context";
 import type { ChatTopic } from "@/lib/chat/topics";
 import { e2eEnabled } from "@/lib/e2e";
 import { disagreements, intelligenceBlock, type IntelligenceBundle } from "@/lib/cro";
-import { IMPACT_CONFIDENCE_RULES, shownLine, type DecisionImpact } from "@/lib/decision-impact";
+import { shownLine, type DecisionImpact } from "@/lib/decision-impact";
 import { AI_MODEL, anthropic } from "./config";
 
 const cardSchema = z.object({
@@ -36,7 +36,7 @@ const impactSchema = z.object({
   value_at_stake: z.object({ estimable: z.boolean(), upside: z.string(), downside: z.string(), assumptions: z.array(z.string()), missing: z.string() }),
   comparables: z.object({ observation: z.string(), basis: z.enum(["sourced", "directional"]), source_id: z.string() }),
   rallys_take: z.string(),
-  confidence: z.object({ level: z.enum(["high", "medium", "low"]), why: z.string() }),
+  how_to_improve: z.array(z.string()),
 });
 
 export const chatOutputSchema = z.object({
@@ -102,8 +102,8 @@ DECISION IMPACT (decision_impact; null on most turns):
 - value_at_stake: upside = what getting it right is worth, downside = what getting it wrong costs, as ranges, never false precision ("$250K–$500K incremental ARR in 12 months", "6–9 months of runway", "2–3 quarters of lost pipeline"). Use time, runway, CAC efficiency or retention when money isn't defensible. Build every number from COMPANY CONTEXT figures or what the founder said (ARR, stage, team size, cash, ACV, business model), and list the key assumptions behind it in assumptions (each one short; required for any estimate). Never invent a figure to fill the card: if there isn't enough to estimate, set estimable false, leave upside and downside empty, and say in missing what would make it estimable ("ACV and current win rate").
 - comparables: one or two sentences on how comparable companies (same stage, model, revenue, team size) approach this decision. basis "sourced" only when it rests on a CRO INTELLIGENCE record or COMPENSATION DATA you were given this turn: put the record's id (or the compensation source name exactly as given) in source_id. Otherwise basis "directional", source_id "", and no percentages, counts or survey-style statistics: describe the common pattern qualitatively ("Most seed-stage SaaS teams prove a repeatable founder-led motion before hiring a sales leader").
 - rallys_take: one specific, actionable recommendation for this company (what to do, and when or on what trigger), not generic advice.
-- confidence (about the quality of the evidence, not how sure you sound): high: ${IMPACT_CONFIDENCE_RULES.high} medium: ${IMPACT_CONFIDENCE_RULES.medium} low: ${IMPACT_CONFIDENCE_RULES.low} why: one short line on what's known and what's assumed.
-- Don't give it again for a decision already shown in this conversation unless new information materially changes the assessment.
+- how_to_improve: one to three specific things the founder could share to get better guidance on this decision, most valuable first, each a short phrase naming the data or answer and why it helps ("Win rate on your last 20 deals: shows whether a new AE could close at your rate"). Only things not already in COMPANY CONTEXT or this conversation; when the impact isn't estimable, start with what would make it estimable.
+- Don't give it again for a decision already shown in this conversation unless new information materially changes the stakes or your take.
 
 When ACTION PLAN is present, the founder has bought a plan for this question:
 - While it's being collected, your job is to gather what the plan needs: ask for the most important missing information first, invite them to attach files (CRM exports, revenue by customer, org chart, comp plans) in the chat, and say when you have enough for them to submit it. An advisor reviews the plan before it's delivered (expect up to 24 hours).
@@ -250,7 +250,7 @@ function fakeTurnBase(input: ChatInput): Omit<ChatOutput, "intelligence_used"> {
       value_at_stake: { estimable: true, upside: "Test mode: $100K–$200K incremental ARR", downside: "Test mode: $60K–$90K in hiring costs", assumptions: ["Test mode assumption: deal size as stated"], missing: "" },
       comparables: { observation: "Test mode: many seed-stage teams fix conversion before adding headcount.", basis: "directional", source_id: "" },
       rallys_take: "Test mode take: fix conversion this quarter, then hire.",
-      confidence: { level: "medium", why: "Test mode: some inputs stated, others assumed." },
+      how_to_improve: ["Test mode: win rate on your last 20 deals", "Test mode: current quota per rep"],
     },
   };
 }

@@ -108,6 +108,7 @@ describe("conversations", () => {
     expect(shown.decision).toContain("Should we hire more salespeople?");
     expect(shown.stake.estimable).toBe(true);
     expect(shown.peers?.basis).toBe("directional");
+    expect(shown.improve.length).toBeGreaterThan(0);
     // The model is told what's been shown; the same assessment again isn't stored.
     await sendMessage(founder, co, id, "What next?");
     expect((h.inputs.at(-1) as ChatInput).impactsShown).toHaveLength(1);

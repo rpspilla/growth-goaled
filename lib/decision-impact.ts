@@ -1,7 +1,8 @@
 /**
  * Decision Impact (Rally Beta, Dec 2026): a compact card under Rally's answer when the founder faces a
  * consequential decision. It shows what's at stake (upside if right, downside if wrong), how comparable
- * companies approach it, Rally's take, and a confidence level.
+ * companies approach it, Rally's take, and how to improve the guidance: one to three things the founder
+ * could share to get sharper advice (Dec 1, 2026: replaces a low/medium/high confidence rating).
  *
  * The model proposes the card; this module decides what is shown. The rules enforced here in code,
  * not just asked of the model:
@@ -9,11 +10,8 @@
  *   (a CRO intelligence record id, or a compensation data source); anything else is "directional";
  * - a directional comparison never carries statistics (percentages, "x in 10"): it's dropped instead;
  * - an estimate of value at stake is shown only with the assumptions behind it;
- * - High confidence needs sourced comparison data; without it, confidence is capped at Medium;
  * - the same decision isn't shown again in a conversation unless the assessment materially changed.
  */
-
-export type ImpactConfidence = "high" | "medium" | "low";
 
 /** What's stored on the answer (conversation_messages.impact) and rendered by DecisionImpactCard. */
 export type DecisionImpact = {
@@ -29,14 +27,8 @@ export type DecisionImpact = {
   /** null: no reliable comparison to show. */
   peers: { observation: string; basis: "sourced" | "directional"; source: string | null } | null;
   take: string;
-  confidence: { level: ImpactConfidence; why: string };
-};
-
-/** Shared by the model's instructions and the card's legend, so the rule shown and the rule applied can't drift. */
-export const IMPACT_CONFIDENCE_RULES: Record<ImpactConfidence, string> = {
-  high: "Strong company-specific information and credible, sourced comparison data.",
-  medium: "Reasonable company context and established industry patterns.",
-  low: "Limited information or significant assumptions.",
+  /** How to improve this guidance: 1–3 things the founder could share. Cards stored before Dec 1, 2026 may lack it. */
+  improve: string[];
 };
 
 /** The model's proposal, as in lib/ai/chat's output schema (snake_case). */
@@ -45,7 +37,7 @@ export type ImpactProposal = {
   value_at_stake: { estimable: boolean; upside: string; downside: string; assumptions: string[]; missing: string };
   comparables: { observation: string; basis: "sourced" | "directional"; source_id: string };
   rallys_take: string;
-  confidence: { level: ImpactConfidence; why: string };
+  how_to_improve: string[];
 };
 
 /** What Rally was given this turn that a comparison may cite. */
@@ -99,20 +91,21 @@ export function impactFrom(p: ImpactProposal | null | undefined, sources: Impact
         ? null
         : { observation, basis: "directional", source: null };
 
-  // Confidence reflects the evidence: High needs sourced comparison data.
-  const level: ImpactConfidence = p.confidence.level === "high" && peers?.basis !== "sourced" ? "medium" : p.confidence.level;
-  const why = level === p.confidence.level ? clip(p.confidence.why, 300) : "No sourced comparison data for this decision yet, so confidence is capped at Medium.";
+  // How to improve the guidance: at most three things to share, no duplicates.
+  const improve = p.how_to_improve
+    .map((x) => clip(x, 200))
+    .filter((x, i, all) => x && all.findIndex((y) => norm(y) === norm(x)) === i)
+    .slice(0, 3);
 
-  const impact: DecisionImpact = { decision, stake, peers, take, confidence: { level, why } };
+  const impact: DecisionImpact = { decision, stake, peers, take, improve };
   return repeats(impact, shown) ? null : impact;
 }
 
-/** The same decision, shown before, with nothing material changed (stakes, take or confidence). */
+/** The same decision, shown before, with nothing material changed (stakes or take). */
 export function repeats(impact: DecisionImpact, shown: DecisionImpact[]): boolean {
   const prev = [...shown].reverse().find((s) => norm(s.decision) === norm(impact.decision));
   if (!prev) return false;
   return (
-    prev.confidence.level === impact.confidence.level &&
     prev.stake.estimable === impact.stake.estimable &&
     norm(prev.stake.upside ?? "") === norm(impact.stake.upside ?? "") &&
     norm(prev.stake.downside ?? "") === norm(impact.stake.downside ?? "") &&
@@ -123,6 +116,6 @@ export function repeats(impact: DecisionImpact, shown: DecisionImpact[]): boolea
 /** For the model: the decisions already shown in this conversation, so it doesn't repeat them. */
 export function shownLine(shown: DecisionImpact[]): string {
   if (!shown.length) return "";
-  const list = shown.map((s) => `"${s.decision}" (confidence ${s.confidence.level}${s.stake.estimable ? `; upside ${s.stake.upside ?? "n/a"}; downside ${s.stake.downside ?? "n/a"}` : "; not estimable yet"})`);
-  return `DECISION IMPACT ALREADY SHOWN in this conversation: ${list.join("; ")}. Don't give decision_impact for these again unless new information materially changes the stakes, the take or the confidence.`;
+  const list = shown.map((s) => `"${s.decision}" (${s.stake.estimable ? `upside ${s.stake.upside ?? "n/a"}; downside ${s.stake.downside ?? "n/a"}` : "not estimable yet"}; take: ${s.take})`);
+  return `DECISION IMPACT ALREADY SHOWN in this conversation: ${list.join("; ")}. Don't give decision_impact for these again unless new information materially changes the stakes or the take.`;
 }

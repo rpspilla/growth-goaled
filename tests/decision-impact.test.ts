@@ -10,7 +10,7 @@ const proposal = (over: Partial<ImpactProposal> = {}): ImpactProposal => ({
   value_at_stake: { estimable: true, upside: "$250K–$500K incremental ARR in 12 months", downside: "$100K–$150K in wasted hiring cost", assumptions: ["$25K ACV, as you stated", "6-month ramp"], missing: "" },
   comparables: { observation: "Most seed-stage SaaS teams prove a repeatable founder-led motion before hiring a sales leader.", basis: "directional", source_id: "" },
   rallys_take: "Hire one AE once you've closed 10 deals from a documented playbook.",
-  confidence: { level: "medium", why: "ACV stated; ramp assumed." },
+  how_to_improve: ["Win rate on your last 20 deals", "How many deals you closed without being on the call"],
   ...over,
 });
 
@@ -19,7 +19,7 @@ describe("impactFrom", () => {
     const i = impactFrom(proposal(), none)!;
     expect(i.stake).toEqual({ estimable: true, upside: "$250K–$500K incremental ARR in 12 months", downside: "$100K–$150K in wasted hiring cost", assumptions: ["$25K ACV, as you stated", "6-month ramp"], missing: null });
     expect(i.peers).toEqual({ observation: expect.stringContaining("founder-led"), basis: "directional", source: null });
-    expect(i.confidence.level).toBe("medium");
+    expect(i.improve).toEqual(["Win rate on your last 20 deals", "How many deals you closed without being on the call"]);
   });
 
   it("returns nothing without a decision or a take", () => {
@@ -57,12 +57,10 @@ describe("impactFrom", () => {
     expect(invented.peers).toBeNull();
   });
 
-  it("caps confidence at medium without sourced comparison data", () => {
-    const i = impactFrom(proposal({ confidence: { level: "high", why: "Strong data." } }), none)!;
-    expect(i.confidence.level).toBe("medium");
-    expect(i.confidence.why).toMatch(/capped at Medium/);
-    const sourced = impactFrom(proposal({ confidence: { level: "high", why: "Strong data." }, comparables: { observation: "Network CROs wait.", basis: "sourced", source_id: "rec-1" } }), sources)!;
-    expect(sourced.confidence).toEqual({ level: "high", why: "Strong data." });
+  it("lists at most three things to share to improve the guidance, without blanks or duplicates", () => {
+    const i = impactFrom(proposal({ how_to_improve: ["Win rate", " ", "win rate", "Quota per rep", "Ramp time", "Churn"] }), none)!;
+    expect(i.improve).toEqual(["Win rate", "Quota per rep", "Ramp time"]);
+    expect(impactFrom(proposal({ how_to_improve: [] }), none)!.improve).toEqual([]);
   });
 
   it("doesn't repeat the same decision unless the assessment changed", () => {

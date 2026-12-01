@@ -1,13 +1,7 @@
-import { IMPACT_CONFIDENCE_RULES, type DecisionImpact } from "@/lib/decision-impact";
-import { Pill, type Tone } from "@/components/ui/Pill";
+import type { DecisionImpact } from "@/lib/decision-impact";
 
 const fg = { color: "var(--foreground)" };
 const muted = { color: "var(--muted-foreground)" };
-const CONFIDENCE: Record<DecisionImpact["confidence"]["level"], { label: string; tone: Tone }> = {
-  high: { label: "High confidence", tone: "green" },
-  medium: { label: "Medium confidence", tone: "amber" },
-  low: { label: "Low confidence", tone: "red" },
-};
 
 function Stake({ label, value, color }: { label: string; value: string | null; color: string }) {
   if (!value) return null;
@@ -21,21 +15,16 @@ function Stake({ label, value, color }: { label: string; value: string | null; c
 
 /**
  * Decision Impact (Rally Beta): a compact card under Rally's answer when the founder faces a
- * consequential decision — what's at stake, what comparable companies do, Rally's take, and how much
- * the evidence supports it. Server component; what's shown was checked in lib/decision-impact.
+ * consequential decision — what's at stake, what comparable companies do, Rally's take, and what the
+ * founder could share to sharpen it. Server component; what's shown was checked in lib/decision-impact.
  */
 export function DecisionImpactCard({ impact }: { impact: DecisionImpact }) {
-  const c = CONFIDENCE[impact.confidence.level];
   const { stake, peers } = impact;
+  const improve = impact.improve ?? [];
   return (
     <section className="rounded-xl border px-4 py-4 sm:px-5 space-y-4 max-w-3xl" style={{ background: "var(--card)", borderColor: "var(--border)", borderLeft: "3px solid var(--green)" }} aria-label="Decision impact">
       <header className="space-y-1.5">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <span className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--green)", fontFamily: "var(--font-mono)" }}>Decision impact</span>
-          <span title={`${IMPACT_CONFIDENCE_RULES[impact.confidence.level]} ${impact.confidence.why}`}>
-            <Pill tone={c.tone}>{c.label}</Pill>
-          </span>
-        </div>
+        <span className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--green)", fontFamily: "var(--font-mono)" }}>Decision impact</span>
         <p className="text-base font-semibold" style={fg}>{impact.decision}</p>
       </header>
 
@@ -80,8 +69,19 @@ export function DecisionImpactCard({ impact }: { impact: DecisionImpact }) {
         <p className="text-base font-medium mt-0.5" style={fg}>{impact.take}</p>
       </div>
 
+      {improve.length > 0 && (
+        <div>
+          <h4 className="label mb-1">How to improve this guidance</h4>
+          <ol className="space-y-1 text-sm list-decimal pl-5" style={fg}>
+            {improve.map((x, i) => (
+              <li key={i}>{x}</li>
+            ))}
+          </ol>
+        </div>
+      )}
+
       <p className="text-xs" style={muted}>
-        {impact.confidence.why} {stake.estimable ? "Figures are Rally's estimates from your information and the assumptions above, not historical results. " : ""}Challenge any of it below.
+        {stake.estimable ? "Figures are Rally's estimates from your information and the assumptions above, not historical results. " : ""}Share any of this, or challenge it, in your reply below.
       </p>
     </section>
   );

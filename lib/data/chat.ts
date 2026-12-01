@@ -245,7 +245,7 @@ export async function sendMessage(user: User, company: Company, conversationId: 
   const given = new Set(intelligence?.records.map((r) => r.id) ?? []);
   const used = output.intelligence_used.filter((u, i, all) => given.has(u.id) && all.findIndex((x) => x.id === u.id) === i).map((u) => ({ id: u.id, how: u.how.slice(0, 300) }));
 
-  // Decision Impact: shown only after the code checks (sourced comparisons, assumptions behind estimates, confidence cap, no repeats).
+  // Decision Impact: shown only after the code checks (sourced comparisons, assumptions behind estimates, no repeats).
   const impact = impactFrom(output.decision_impact, {
     records: new Map((intelligence?.records ?? []).map((r) => [r.id, `${r.title} · ${r.primaryCroName ?? "Rally Collective position"}`])),
     compensation: context.compensationData.map((c) => c.source),
@@ -303,7 +303,7 @@ export async function sendMessage(user: User, company: Company, conversationId: 
   if (view.plan?.status === "collecting") {
     await db.update(schema.actionPlans).set({ needs: output.plan_needs.slice(0, 8).map((n) => n.slice(0, 200)), updatedAt: new Date() }).where(eq(schema.actionPlans.id, view.plan.id));
   }
-  await track("conversation_message", { userId: user.id, companyId: company.id, props: { topic: topic.id, recommendation: Boolean(output.recommendation), decision_impact: impact ? impact.confidence.level : null } });
+  await track("conversation_message", { userId: user.id, companyId: company.id, props: { topic: topic.id, recommendation: Boolean(output.recommendation), decision_impact: Boolean(impact) } });
   return { ok: true };
 }
 
