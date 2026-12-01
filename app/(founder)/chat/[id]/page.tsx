@@ -10,6 +10,7 @@ import { BuildingRefresh } from "@/components/deliverables/BuildingRefresh";
 import { PlanOffer } from "@/components/chat/PlanOffer";
 import { CroIdentity, toCroCard } from "@/components/chat/CroIdentity";
 import { RichReply } from "@/components/chat/RichReply";
+import { DecisionImpactCard } from "@/components/chat/DecisionImpactCard";
 import { ListenButton } from "@/components/chat/Speaker";
 import { voiceConfigured } from "@/lib/ai/voice";
 import { rallyVoice } from "@/lib/data/voice";
@@ -207,6 +208,7 @@ export default async function ConversationPage({ params, searchParams }: { param
                 <div className="text-sm font-semibold" style={{ color: m.secondOpinion ? "var(--blue)" : "var(--muted-foreground)" }}>{perspectiveOf(m)}</div>
               )}
               <RichReply text={m.content} />
+              {m.impact && <DecisionImpactCard impact={m.impact} />}
               {rec && rec !== trailing && (
                 <FullReasoning>
                   <RecommendationCardView

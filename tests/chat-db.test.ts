@@ -100,6 +100,20 @@ describe("conversations", () => {
     expect(await removeFact(co, fact!.id)).toEqual({ ok: true });
   });
 
+  it("keeps a Decision Impact on the answer when a decision is at stake, and doesn't repeat it unchanged", async () => {
+    const id = await start();
+    expect((await getConversation(co, id))!.messages.at(-1)!.impact).toBeNull();
+    await sendMessage(founder, co, id, "We have 3 reps and a $20k ACV.");
+    const shown = (await getConversation(co, id))!.messages.at(-1)!.impact!;
+    expect(shown.decision).toContain("Should we hire more salespeople?");
+    expect(shown.stake.estimable).toBe(true);
+    expect(shown.peers?.basis).toBe("directional");
+    // The model is told what's been shown; the same assessment again isn't stored.
+    await sendMessage(founder, co, id, "What next?");
+    expect((h.inputs.at(-1) as ChatInput).impactsShown).toHaveLength(1);
+    expect((await getConversation(co, id))!.messages.at(-1)!.impact).toBeNull();
+  });
+
   it("feedback is recorded against the recommendation", async () => {
     const id = await start();
     await sendMessage(founder, co, id, "We have 2 AEs.");

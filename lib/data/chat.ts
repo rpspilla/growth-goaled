@@ -11,6 +11,7 @@ import { track } from "@/lib/events";
 import { registerDocument } from "./documents";
 import { sendEmail } from "@/lib/email";
 import { intelligenceFor, publishedCro } from "./cro";
+import { impactFrom, type DecisionImpact } from "@/lib/decision-impact";
 
 /** Founder messages per company per rolling 24 hours (CHAT_DAILY_LIMIT, default 80): chat is free, so it's capped. */
 export const chatDailyLimit = () => {
@@ -228,9 +229,12 @@ export async function sendMessage(user: User, company: Company, conversationId: 
   const lastCard = [...view.messages].reverse().find((m) => m.recommendationId);
   const secondOpinionOf = opts.secondOpinion && view.conversation.croId && lastCard ? { cro: view.cros.get(view.conversation.croId) ?? "this CRO", card: view.recommendations.get(lastCard.recommendationId!)?.card ?? null } : null;
 
+  // Decision Impact cards already shown here, so the same decision isn't shown again without a material change.
+  const impactsShown = view.messages.flatMap((m) => (m.impact ? [m.impact as DecisionImpact] : []));
+
   let result;
   try {
-    result = await chatTurn({ topic, context, history, plan, intelligence, secondOpinionOf, nudge: nudgeDue(history.filter((t) => t.role === "user").length, Boolean(plan)) });
+    result = await chatTurn({ topic, context, history, plan, intelligence, secondOpinionOf, impactsShown, nudge: nudgeDue(history.filter((t) => t.role === "user").length, Boolean(plan)) });
   } catch (err) {
     console.error("[chat] Turn failed", err);
     const error = err instanceof ChatError ? err.message : isAiConfigError(err) ? "Answers aren't available right now. Your message is saved; try again shortly." : "Something went wrong. Your message is saved; try again.";
@@ -240,6 +244,12 @@ export async function sendMessage(user: User, company: Company, conversationId: 
   // Attribution: only records actually given to the model count (an invented id is dropped).
   const given = new Set(intelligence?.records.map((r) => r.id) ?? []);
   const used = output.intelligence_used.filter((u, i, all) => given.has(u.id) && all.findIndex((x) => x.id === u.id) === i).map((u) => ({ id: u.id, how: u.how.slice(0, 300) }));
+
+  // Decision Impact: shown only after the code checks (sourced comparisons, assumptions behind estimates, confidence cap, no repeats).
+  const impact = impactFrom(output.decision_impact, {
+    records: new Map((intelligence?.records ?? []).map((r) => [r.id, `${r.title} · ${r.primaryCroName ?? "Rally Collective position"}`])),
+    compensation: context.compensationData.map((c) => c.source),
+  }, impactsShown);
 
   // Sequential writes: the production driver (neon-http) has no transactions. The answer is
   // written last, so a failure part-way leaves the founder's message unanswered and retryable.
@@ -283,6 +293,7 @@ export async function sendMessage(user: User, company: Company, conversationId: 
     intelligenceIds: used.length ? used.map((u) => u.id) : null,
     croId: perspective,
     secondOpinion: Boolean(opts.secondOpinion),
+    impact,
     model: result.model,
     tokensIn: result.tokensIn,
     tokensOut: result.tokensOut,
@@ -292,7 +303,7 @@ export async function sendMessage(user: User, company: Company, conversationId: 
   if (view.plan?.status === "collecting") {
     await db.update(schema.actionPlans).set({ needs: output.plan_needs.slice(0, 8).map((n) => n.slice(0, 200)), updatedAt: new Date() }).where(eq(schema.actionPlans.id, view.plan.id));
   }
-  await track("conversation_message", { userId: user.id, companyId: company.id, props: { topic: topic.id, recommendation: Boolean(output.recommendation) } });
+  await track("conversation_message", { userId: user.id, companyId: company.id, props: { topic: topic.id, recommendation: Boolean(output.recommendation), decision_impact: impact ? impact.confidence.level : null } });
   return { ok: true };
 }
 

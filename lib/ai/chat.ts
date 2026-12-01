@@ -9,6 +9,7 @@ import type { ChatContext } from "@/lib/chat/context";
 import type { ChatTopic } from "@/lib/chat/topics";
 import { e2eEnabled } from "@/lib/e2e";
 import { disagreements, intelligenceBlock, type IntelligenceBundle } from "@/lib/cro";
+import { IMPACT_CONFIDENCE_RULES, shownLine, type DecisionImpact } from "@/lib/decision-impact";
 import { AI_MODEL, anthropic } from "./config";
 
 const cardSchema = z.object({
@@ -29,6 +30,15 @@ const cardSchema = z.object({
   perspectives: z.array(z.object({ view: z.string(), held_by: z.string(), assumptions: z.string(), fits: z.boolean() })),
 });
 
+/** Decision Impact (lib/decision-impact): what's at stake in a consequential decision. Checked in code before it's shown. */
+const impactSchema = z.object({
+  decision: z.string(),
+  value_at_stake: z.object({ estimable: z.boolean(), upside: z.string(), downside: z.string(), assumptions: z.array(z.string()), missing: z.string() }),
+  comparables: z.object({ observation: z.string(), basis: z.enum(["sourced", "directional"]), source_id: z.string() }),
+  rallys_take: z.string(),
+  confidence: z.object({ level: z.enum(["high", "medium", "low"]), why: z.string() }),
+});
+
 export const chatOutputSchema = z.object({
   reply: z.string(),
   questions: z.array(z.string()),
@@ -36,6 +46,7 @@ export const chatOutputSchema = z.object({
   recommendation: cardSchema.nullable(),
   plan_needs: z.array(z.string()),
   intelligence_used: z.array(z.object({ id: z.string(), how: z.string() })),
+  decision_impact: impactSchema.nullable(),
 });
 
 export type ChatOutput = z.infer<typeof chatOutputSchema>;
@@ -46,7 +57,7 @@ export type PlanMode = { tier: "plan" | "supported"; status: string; needs: stri
 /** nudge: six or more exchanges without a plan; this reply gently suggests the next step (see lib/chat/nudge). */
 /** intelligence: the CRO network's records for this turn (lib/cro), when there are any. */
 /** secondOpinionOf: the founder asked the Collective for a second opinion on this CRO's latest card. */
-export type ChatInput = { topic: ChatTopic; context: ChatContext; history: ChatTurn[]; plan?: PlanMode | null; guest?: boolean; nudge?: boolean; intelligence?: IntelligenceBundle | null; secondOpinionOf?: { cro: string; card: unknown } | null; answerNow?: boolean };
+export type ChatInput = { topic: ChatTopic; context: ChatContext; history: ChatTurn[]; plan?: PlanMode | null; guest?: boolean; nudge?: boolean; intelligence?: IntelligenceBundle | null; secondOpinionOf?: { cro: string; card: unknown } | null; answerNow?: boolean; impactsShown?: DecisionImpact[] };
 
 const SYSTEM = `You are Rally (by Growth Goaled): an experienced CRO advising founders of Seed and Series A B2B SaaS companies on commercial decisions. Talk like a strong CRO in a one-to-one conversation: direct, plain English, short paragraphs. Not a survey, not a report.
 
@@ -83,6 +94,16 @@ CONFIDENCE (founders see this rule, so apply it exactly):
 - medium: ${CONFIDENCE_RULES.medium}
 - low: ${CONFIDENCE_RULES.low}
 The why says which inputs are known and which are assumed.
+
+DECISION IMPACT (decision_impact; null on most turns):
+- Give it only when the founder faces a consequential business decision with material implications: e.g. when to hire the first salesperson or VP Sales, changing ICP or target market, sales comp structure, raising or cutting prices, investing in a new acquisition channel, expanding the sales team, addressing churn, whether they're ready to raise, growth vs cash efficiency. null for routine, tactical or informational questions, and while you still don't know what the decision is.
+- It supplements your reply (don't repeat it there, don't mention the card) and never replaces your advice.
+- decision: the decision as one plain question to the founder ("Should you hire your first AE now or keep founder-led sales?").
+- value_at_stake: upside = what getting it right is worth, downside = what getting it wrong costs, as ranges, never false precision ("$250K–$500K incremental ARR in 12 months", "6–9 months of runway", "2–3 quarters of lost pipeline"). Use time, runway, CAC efficiency or retention when money isn't defensible. Build every number from COMPANY CONTEXT figures or what the founder said (ARR, stage, team size, cash, ACV, business model), and list the key assumptions behind it in assumptions (each one short; required for any estimate). Never invent a figure to fill the card: if there isn't enough to estimate, set estimable false, leave upside and downside empty, and say in missing what would make it estimable ("ACV and current win rate").
+- comparables: one or two sentences on how comparable companies (same stage, model, revenue, team size) approach this decision. basis "sourced" only when it rests on a CRO INTELLIGENCE record or COMPENSATION DATA you were given this turn: put the record's id (or the compensation source name exactly as given) in source_id. Otherwise basis "directional", source_id "", and no percentages, counts or survey-style statistics: describe the common pattern qualitatively ("Most seed-stage SaaS teams prove a repeatable founder-led motion before hiring a sales leader").
+- rallys_take: one specific, actionable recommendation for this company (what to do, and when or on what trigger), not generic advice.
+- confidence (about the quality of the evidence, not how sure you sound): high: ${IMPACT_CONFIDENCE_RULES.high} medium: ${IMPACT_CONFIDENCE_RULES.medium} low: ${IMPACT_CONFIDENCE_RULES.low} why: one short line on what's known and what's assumed.
+- Don't give it again for a decision already shown in this conversation unless new information materially changes the assessment.
 
 When ACTION PLAN is present, the founder has bought a plan for this question:
 - While it's being collected, your job is to gather what the plan needs: ask for the most important missing information first, invite them to attach files (CRM exports, revenue by customer, org chart, comp plans) in the chat, and say when you have enough for them to submit it. An advisor reviews the plan before it's delivered (expect up to 24 hours).
@@ -142,6 +163,7 @@ export async function chatTurn(input: ChatInput): Promise<ChatResult> {
   if (input.nudge && last && typeof last.content === "string") last.content += `\n\n${nudgeLine()}`;
   if (input.answerNow && last && typeof last.content === "string") last.content += "\n\nANSWER NOW: there's no one to answer follow-up questions this time. Give your recommendation card in this turn, stating the assumptions you're making.";
   if (input.secondOpinionOf && last && typeof last.content === "string") last.content += `\n\n${secondOpinionLine(input.secondOpinionOf)}`;
+  if (input.impactsShown?.length && last && typeof last.content === "string") last.content += `\n\n${shownLine(input.impactsShown)}`;
   const response = await anthropic().beta.messages.parse({
     model: AI_MODEL,
     max_tokens: 8000,
@@ -198,6 +220,7 @@ function fakeTurnBase(input: ChatInput): Omit<ChatOutput, "intelligence_used"> {
       facts,
       recommendation: null,
       plan_needs: input.plan?.status === "collecting" ? ["Closed deals export", "Current quota"] : [],
+      decision_impact: null,
     };
   }
   return {
@@ -222,5 +245,12 @@ function fakeTurnBase(input: ChatInput): Omit<ChatOutput, "intelligence_used"> {
       perspectives: [],
     },
     plan_needs: input.plan?.status === "collecting" ? (/attached|export/i.test(last) ? [] : ["Closed deals export"]) : [],
+    decision_impact: {
+      decision: `Test mode: ${input.topic.starter}`,
+      value_at_stake: { estimable: true, upside: "Test mode: $100K–$200K incremental ARR", downside: "Test mode: $60K–$90K in hiring costs", assumptions: ["Test mode assumption: deal size as stated"], missing: "" },
+      comparables: { observation: "Test mode: many seed-stage teams fix conversion before adding headcount.", basis: "directional", source_id: "" },
+      rallys_take: "Test mode take: fix conversion this quarter, then hire.",
+      confidence: { level: "medium", why: "Test mode: some inputs stated, others assumed." },
+    },
   };
 }

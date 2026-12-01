@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { AdvisorTask, DataRequest } from "@/lib/plan-requests";
+import type { DecisionImpact } from "@/lib/decision-impact";
 import {
   type AnyPgColumn,
   boolean,
@@ -1020,6 +1021,8 @@ export const conversationMessages = pgTable(
     croId: uuid("cro_id").references(() => croProfiles.id, { onDelete: "set null" }),
     // A one-off answer from the Collective, asked for as a second opinion in a CRO's conversation
     secondOpinion: boolean("second_opinion").notNull().default(false),
+    // Decision Impact shown under this answer (lib/decision-impact), when the turn faced a consequential decision
+    impact: jsonb("impact").$type<DecisionImpact>(),
     model: text("model"),
     tokensIn: integer("tokens_in"),
     tokensOut: integer("tokens_out"),
