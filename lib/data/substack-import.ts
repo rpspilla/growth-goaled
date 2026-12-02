@@ -4,7 +4,7 @@ import { db, schema } from "@/lib/db";
 import type { User } from "@/lib/db/schema";
 import { track } from "@/lib/events";
 import { extractFromPost } from "@/lib/ai/substack";
-import { postKeyOf, postsFromFeed, publicationOrigin, recordSourceKey, SubstackError, type SubstackPost } from "@/lib/substack";
+import { linkTitleFor, postKeyOf, postsFromFeed, publicationOrigin, recordSourceKey, SubstackError, type SubstackPost } from "@/lib/substack";
 import { croForUser, listCroProfiles } from "./cro";
 
 /**
@@ -78,7 +78,7 @@ export async function importSubstackPosts(actor: Pick<User, "id" | "role">, inpu
             source: sourceLabel(post),
             sourceKey: recordSourceKey(post.key, i + 1),
             sourceUrl: post.url,
-            sourceTitle: post.title.slice(0, 300),
+            sourceTitle: linkTitleFor(post, r.title),
             evidence: r.evidence,
             status: "submitted",
             modes: ["individual", "collective"],

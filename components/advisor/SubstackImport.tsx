@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { FileArchive, Rss } from "lucide-react";
 import { useRef, useState } from "react";
-import { postsFromExport, postsToImport, publicationOrigin, SubstackError, type SubstackPost } from "@/lib/substack";
+import { distinctTitles, postsFromExport, postsToImport, publicationOrigin, SubstackError, type SubstackPost } from "@/lib/substack";
 import type { BatchResult, PostOutcome } from "@/lib/data/substack-import";
 
 const fg = { color: "var(--foreground)" };
@@ -54,7 +54,7 @@ export function SubstackImport({
   async function prepare(posts: SubstackPost[], from: string) {
     const keys = await importedAction(croId);
     if (!keys) return setError("You can't import posts for that CRO.");
-    const { toImport, already, tooShort } = postsToImport(posts, new Set(keys));
+    const { toImport, already, tooShort } = postsToImport(distinctTitles(posts), new Set(keys));
     setLoaded({ posts, toImport, already, tooShort, from });
     setOutcomes([]);
     setFinished(false);

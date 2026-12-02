@@ -25,6 +25,13 @@ export type SubstackPost = {
   text: string;
   /** Paid-only post. */
   paid: boolean;
+  /**
+   * The title its links show, when the title alone doesn't tell it apart: posts sharing a title (a
+   * series' episodes) add their subtitle. Set by distinctTitles.
+   */
+  linkTitle?: string;
+  /** Shares its title with another post and has no subtitle: each record's link adds the record's own title. */
+  titleShared?: boolean;
 };
 
 /** Long posts are cut here: enough for any essay, and it keeps a batch of posts within a request. */
@@ -190,6 +197,31 @@ export function postsToImport(posts: SubstackPost[], alreadyImported: Set<string
     else toImport.push(p);
   }
   return { toImport, already, tooShort };
+}
+
+const MAX_LINK_TITLE = 160;
+const titleKey = (t: string) => t.trim().toLowerCase().replace(/\s+/g, " ");
+
+/**
+ * Posts whose title another post shares (a series' episodes) get a title their links can tell apart:
+ * "Series title: subtitle", or, with no subtitle, a flag so each record's link adds its own title.
+ * Posts with a unique title are unchanged.
+ */
+export function distinctTitles(posts: SubstackPost[]): SubstackPost[] {
+  const count = new Map<string, number>();
+  for (const p of posts) count.set(titleKey(p.title), (count.get(titleKey(p.title)) ?? 0) + 1);
+  return posts.map((p) => {
+    if ((count.get(titleKey(p.title)) ?? 0) < 2) return p;
+    const subtitle = p.subtitle.trim();
+    return subtitle ? { ...p, linkTitle: `${p.title}: ${subtitle}`.slice(0, MAX_LINK_TITLE) } : { ...p, titleShared: true };
+  });
+}
+
+/** The title a record's article link shows (see distinctTitles). */
+export function linkTitleFor(post: Pick<SubstackPost, "title" | "linkTitle" | "titleShared">, recordTitle: string): string {
+  if (post.linkTitle) return post.linkTitle;
+  if (post.titleShared) return `${post.title}: ${recordTitle}`.slice(0, MAX_LINK_TITLE);
+  return post.title.slice(0, 300);
 }
 
 /** The record's source key for the nth piece of knowledge from a post: re-imports recognise the post by it. */

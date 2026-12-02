@@ -171,6 +171,8 @@ const substackPost = z.object({
   date: z.string().max(40).nullable(),
   text: z.string().max(42_000),
   paid: z.boolean(),
+  linkTitle: z.string().max(200).optional(),
+  titleShared: z.boolean().optional(),
 });
 
 /** Substack import: one batch of posts → records attributed to the CRO, submitted for review. */

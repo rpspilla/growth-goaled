@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { tidy, type ExtractedRecord } from "@/lib/ai/substack";
-import { htmlToText, MAX_POST_CHARS, postKeyOf, postsFromExport, postsFromFeed, postsToImport, publicationOrigin, recordSourceKey, slugFromUrl, SubstackError, type SubstackPost } from "@/lib/substack";
+import { distinctTitles, htmlToText, linkTitleFor, MAX_POST_CHARS, postKeyOf, postsFromExport, postsFromFeed, postsToImport, publicationOrigin, recordSourceKey, slugFromUrl, SubstackError, type SubstackPost } from "@/lib/substack";
 
 const long = (s: string) => `${s} `.repeat(60);
 const CSV = [
@@ -122,5 +122,23 @@ describe("tidying extracted records", () => {
     expect(t).toMatchObject({ title: "When to hire", tags: ["first ae", "vp of sales"], expertise: ["sales hiring"], stages: ["Seed"] });
     expect(tidy([{ ...r, content: "Too short." }])).toEqual([]);
     expect(tidy(Array.from({ length: 12 }, () => r))).toHaveLength(8);
+  });
+});
+
+describe("link titles for a series", () => {
+  const p = (key: string, title: string, subtitle = ""): SubstackPost => ({ key, title, subtitle, url: null, date: null, text: "x", paid: false });
+  it("tells apart posts that share a title, by subtitle, and leaves unique titles alone", () => {
+    const [a, b, c, solo] = distinctTitles([p("s1", "A Standup Series", "Pipeline scrubs"), p("s2", "a standup  series", "Outbound in 2026"), p("s3", "A Standup Series"), p("one", "Paint the House Better", "Why")]);
+    expect(linkTitleFor(a!, "How to run a pipeline scrub")).toBe("A Standup Series: Pipeline scrubs");
+    expect(linkTitleFor(b!, "Human SDR or AI SDR")).toBe("a standup  series: Outbound in 2026");
+    // No subtitle: each record's link adds what that record is about.
+    expect(linkTitleFor(c!, "How to keep sales going in summer")).toBe("A Standup Series: How to keep sales going in summer");
+    expect(solo).toEqual(p("one", "Paint the House Better", "Why"));
+    expect(linkTitleFor(solo!, "Anything")).toBe("Paint the House Better");
+  });
+
+  it("keeps link titles short", () => {
+    const [a] = distinctTitles([p("s1", "Series", "x".repeat(400)), p("s2", "Series", "y")]);
+    expect(linkTitleFor(a!, "r").length).toBe(160);
   });
 });

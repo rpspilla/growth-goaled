@@ -125,6 +125,14 @@ describe("importing Substack posts", () => {
     expect(await importSubstackPosts(admin, { croId: "00000000-0000-0000-0000-000000000000", posts: [post("y")] })).toEqual({ ok: false, error: "That CRO wasn't found." });
   });
 
+  it("gives a series' episodes their own link titles", async () => {
+    const { distinctTitles } = await import("@/lib/substack");
+    const posts = distinctTitles([post("ep1", { title: "A Standup Series", subtitle: "Pipeline scrubs" }), post("ep2", { title: "A Standup Series" })]);
+    await importSubstackPosts(admin, { croId: ryan, posts });
+    const rows = await db().select({ key: schema.croIntelligence.sourceKey, t: schema.croIntelligence.sourceTitle }).from(schema.croIntelligence);
+    expect(Object.fromEntries(rows.map((r) => [r.key, r.t]))).toEqual({ "substack:ep1:1": "A Standup Series: Pipeline scrubs", "substack:ep2:1": "A Standup Series: Test mode: A Standup Series" });
+  });
+
   it("only handles a few posts per request", async () => {
     const r = await importSubstackPosts(admin, { croId: ryan, posts: ["a", "b", "c", "d", "e"].map((k) => post(k)) });
     expect(r.ok && r.outcomes).toHaveLength(3);
