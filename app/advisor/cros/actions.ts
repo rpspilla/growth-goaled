@@ -148,6 +148,42 @@ export async function importWorkbookAction(_prev: ImportState, f: FormData): Pro
   return { summary: { scenarios: result.scenarios, created: result.created, updated: result.updated, unchanged: result.unchanged, unanswered: result.unanswered, skippedNames: result.skippedNames, recordIds: result.recordIds } };
 }
 
+/** Substack import: the post keys already imported for a CRO (null: not allowed). */
+export async function substackImportedAction(croId: string): Promise<string[] | null> {
+  const user = await staff();
+  if (!uuid(croId)) return null;
+  const { importedPostKeys } = await import("@/lib/data/substack-import");
+  return importedPostKeys(user, croId);
+}
+
+/** Substack import: the posts in a publication's public feed. */
+export async function substackFeedAction(address: string): Promise<{ ok: true; origin: string; posts: import("@/lib/substack").SubstackPost[] } | { ok: false; error: string }> {
+  await staff();
+  const { fetchSubstackFeed } = await import("@/lib/data/substack-import");
+  return fetchSubstackFeed(String(address ?? "").slice(0, 300));
+}
+
+const substackPost = z.object({
+  key: z.string().min(1).max(200),
+  title: z.string().max(500),
+  subtitle: z.string().max(1000),
+  url: z.string().max(1000).nullable(),
+  date: z.string().max(40).nullable(),
+  text: z.string().max(42_000),
+  paid: z.boolean(),
+});
+
+/** Substack import: one batch of posts → records attributed to the CRO, submitted for review. */
+export async function importSubstackBatchAction(croId: string, posts: unknown): Promise<import("@/lib/data/substack-import").BatchResult> {
+  const user = await staff();
+  const parsed = z.array(substackPost).max(5).safeParse(posts);
+  if (!uuid(croId) || !parsed.success) return { ok: false, error: "Those posts couldn't be read. Reload the page and try again." };
+  const { importSubstackPosts } = await import("@/lib/data/substack-import");
+  const result = await importSubstackPosts(user, { croId, posts: parsed.data });
+  if (result.ok && result.outcomes.some((o) => o.status === "imported")) refresh();
+  return result;
+}
+
 /** Validate an import's submitted records at once (never the author's own, unless an admin). */
 export async function validateImportedAction(recordIds: string[]): Promise<{ validated: number; refused: number }> {
   const user = await staff();

@@ -50,6 +50,7 @@ export default async function IntelligencePage({ searchParams }: { searchParams:
         </div>
         <div className="flex gap-4 flex-wrap">
           <Link href="/advisor/intelligence/import" className="btn btn-secondary text-sm">Import a training workbook</Link>
+          <Link href="/advisor/intelligence/substack" className="btn btn-secondary text-sm">Import Substack posts</Link>
           <Link href="/advisor/cros" className="link text-sm">CRO network →</Link>
         </div>
       </header>

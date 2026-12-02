@@ -55,6 +55,7 @@ export type EventName =
   | "weekly_checkin_unsubscribed"
   | "cro_profile_created"
   | "cro_workbook_imported"
+  | "cro_substack_imported"
   | "cro_correction"
   | "cro_answer_adopted"
   | "cro_conflict_decided"
