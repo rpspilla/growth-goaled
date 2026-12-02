@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { ActionPlanView } from "@/components/chat/ActionPlanView";
+import { readingsForPlan } from "@/lib/data/articles";
 import { AdvisorReply, PlanEditor, RedraftButton } from "@/components/chat/PlanEditor";
 import { BuildingRefresh } from "@/components/deliverables/BuildingRefresh";
 import { Pill } from "@/components/ui/Pill";
@@ -41,6 +42,7 @@ export default async function AdvisorPlanPage({ params }: { params: Promise<{ id
   if (!row || !canViewCompany(user, row.company, [])) notFound();
   const { plan, company } = row;
   const view = (await getConversation(company, plan.conversationId))!;
+  const readings = await readingsForPlan(plan.content, view.conversation.croId);
   const due = plan.submittedAt ? new Date(plan.submittedAt.getTime() + REVIEW_HOURS * 3600 * 1000) : null;
   const now = new Date();
   const today = now.toISOString().slice(0, 10);
@@ -118,6 +120,7 @@ export default async function AdvisorPlanPage({ params }: { params: Promise<{ id
               )}
               <ActionPlanView
                 content={plan.content}
+                readings={readings}
                 today={plan.status === "cancelled" ? null : today}
                 move={plan.status === "active" || plan.status === "delivered" ? advisorStepAction.bind(null, plan.id) : undefined}
                 editStep={plan.status === "active" ? advisorStepDetailsAction.bind(null, plan.id) : undefined}

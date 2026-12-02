@@ -77,6 +77,8 @@ export async function importSubstackPosts(actor: Pick<User, "id" | "role">, inpu
             classification: "individual",
             source: sourceLabel(post),
             sourceKey: recordSourceKey(post.key, i + 1),
+            sourceUrl: post.url,
+            sourceTitle: post.title.slice(0, 300),
             evidence: r.evidence,
             status: "submitted",
             modes: ["individual", "collective"],

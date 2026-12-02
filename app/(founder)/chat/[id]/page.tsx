@@ -11,6 +11,8 @@ import { PlanOffer } from "@/components/chat/PlanOffer";
 import { CroIdentity, toCroCard } from "@/components/chat/CroIdentity";
 import { RichReply } from "@/components/chat/RichReply";
 import { DecisionImpactCard } from "@/components/chat/DecisionImpactCard";
+import { ArticleLinks } from "@/components/chat/ArticleLinks";
+import { articlesForAnswers, readingsForPlan } from "@/lib/data/articles";
 import { ListenButton } from "@/components/chat/Speaker";
 import { voiceConfigured } from "@/lib/ai/voice";
 import { rallyVoice } from "@/lib/data/voice";
@@ -78,6 +80,8 @@ export default async function ConversationPage({ params, searchParams }: { param
     strongestCros(company, { text: view.conversation.title, topicId: view.conversation.topic }),
   ]);
   const sources = await attributionFor([...view.recommendations.values()].flatMap((r) => (r.card.sources ?? []).map((x) => x.id)));
+  // The CROs' articles behind each answer (from the records it drew on).
+  const articles = await articlesForAnswers(view.messages.filter((m) => m.role === "assistant"));
   const informedBy = (card: { sources?: { id: string; how: string }[] }) =>
     (card.sources ?? []).flatMap((x) => {
       const a = sources.get(x.id);
@@ -113,7 +117,9 @@ export default async function ConversationPage({ params, searchParams }: { param
     : null;
 
   // For a bought plan: the company's latest figures (targets) and, on Execute & Monitor, the live CRO time logged.
-  const [perf, sessions] = plan ? await Promise.all([companyPerformance(company), plan.tier === "supported" ? planSessionsFor(plan.id) : Promise.resolve([])]) : [null, []];
+  const [perf, sessions, readings] = plan
+    ? await Promise.all([companyPerformance(company), plan.tier === "supported" ? planSessionsFor(plan.id) : Promise.resolve([]), readingsForPlan(plan.content, view.conversation.croId)])
+    : [null, [], null];
   const now = new Date();
   const lastReview = sessions.find((x) => x.kind === "review");
   const panel: PlanPanelData | null = plan
@@ -131,6 +137,7 @@ export default async function ConversationPage({ params, searchParams }: { param
         billingHref: plan.tier === "supported" && plan.stripeSubscriptionId ? `/billing?return=${encodeURIComponent(`/chat/${view.conversation.id}`)}` : null,
         today: now.toISOString().slice(0, 10),
         current: Object.fromEntries([...(perf?.metrics.values() ?? [])].map((m) => [m.metric, m.value])),
+        readings,
         live:
           plan.tier === "supported" && plan.status === "active"
             ? {
@@ -209,6 +216,7 @@ export default async function ConversationPage({ params, searchParams }: { param
               )}
               <RichReply text={m.content} />
               {m.impact && <DecisionImpactCard impact={m.impact} />}
+              {articles.has(m.id) && <ArticleLinks articles={articles.get(m.id)!} />}
               {rec && rec !== trailing && (
                 <FullReasoning>
                   <RecommendationCardView

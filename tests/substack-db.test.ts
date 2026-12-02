@@ -21,7 +21,8 @@ vi.mock("@/lib/ai/substack", async (original) => {
 import { eq } from "drizzle-orm";
 import { schema } from "@/lib/db";
 import type { Company, User } from "@/lib/db/schema";
-import { intelligenceFor, saveCroProfile, setCroProfileAdmin } from "@/lib/data/cro";
+import { intelligenceFor, saveCroProfile, setCroProfileAdmin, setIntelligenceStatus } from "@/lib/data/cro";
+import { articlesForAnswers, readingsForPlan } from "@/lib/data/articles";
 import { importedPostKeys, importSubstackPosts } from "@/lib/data/substack-import";
 import { validateImported } from "@/lib/data/workbook-import";
 import type { SubstackPost } from "@/lib/substack";
@@ -86,7 +87,7 @@ describe("importing Substack posts", () => {
     expect(rows).toHaveLength(3);
     const first = rows.filter((x) => x.sourceKey?.startsWith("substack:first-ae:"));
     expect(first.map((x) => x.sourceKey).sort()).toEqual(["substack:first-ae:1", "substack:first-ae:2"]);
-    expect(first[0]).toMatchObject({ primaryCroId: ryan, status: "submitted", classification: "individual", category: "Substack", createdBy: admin.id, source: 'Substack: "Post first-ae" (https://ryan.substack.com/p/first-ae), 2026-03-04' });
+    expect(first[0]).toMatchObject({ sourceUrl: "https://ryan.substack.com/p/first-ae", sourceTitle: "Post first-ae", primaryCroId: ryan, status: "submitted", classification: "individual", category: "Substack", createdBy: admin.id, source: 'Substack: "Post first-ae" (https://ryan.substack.com/p/first-ae), 2026-03-04' });
     expect(first[0]!.tags).toContain("substack");
     // Records from the same post point at each other.
     expect(first[0]!.relatedIds).toEqual([first[1]!.id]);
@@ -139,5 +140,44 @@ describe("importing Substack posts", () => {
     expect(await validateImported(jamesLogin, r.outcomes[0]!.recordIds)).toEqual({ validated: 1, refused: 0 });
     const bundle = await intelligenceFor(co, ryan, q);
     expect(bundle?.records.map((x) => x.title)).toEqual(["Test mode: When to hire your first AE"]);
+  });
+});
+
+describe("links to the articles", () => {
+  const plan = { goal: "Hire your first AE", summary: "Prove the motion first.", days30: [{ action: "Write down how you close: first ae playbook", owner: "Founder", measure: "" }], days60: [], days90: [], risks: [], assumptions: [] };
+
+  async function imported(croId: string, key: string, title: string) {
+    const r = await importSubstackPosts(admin, { croId, posts: [post(key, { title })] });
+    if (!r.ok) throw new Error("import");
+    return r.outcomes[0]!.recordIds;
+  }
+
+  it("under an answer: only validated records it drew on, with their article, once each", async () => {
+    const [a] = await imported(ryan, "first-ae", "When to hire your first AE");
+    const [b] = await imported(ryan, "pricing", "Pricing is a sales problem");
+    const messages = [{ id: "m1", intelligenceIds: [a!, b!, a!] }, { id: "m2", intelligenceIds: null }];
+    expect((await articlesForAnswers(messages)).size).toBe(0); // submitted, not validated yet
+    await validateImported(admin, [a!, b!]);
+    const links = await articlesForAnswers(messages);
+    expect(links.get("m1")).toEqual([
+      { title: "When to hire your first AE", url: "https://ryan.substack.com/p/first-ae", author: "Ryan Spillane" },
+      { title: "Pricing is a sales problem", url: "https://ryan.substack.com/p/pricing", author: "Ryan Spillane" },
+    ]);
+    expect(links.has("m2")).toBe(false);
+    // A record retired later stops linking its article.
+    await setIntelligenceStatus(admin, b!, "retired");
+    expect((await articlesForAnswers(messages)).get("m1")).toHaveLength(1);
+  });
+
+  it("on a plan: the conversation's CRO's articles, or the Collective's", async () => {
+    const ids = [...(await imported(ryan, "first-ae", "When to hire your first AE")), ...(await imported(james, "james-first-ae", "James on your first AE"))];
+    expect(await readingsForPlan(plan, ryan)).toBeNull(); // nothing validated yet
+    await validateImported(admin, ids);
+    const ryans = await readingsForPlan(plan, ryan);
+    expect(ryans?.further.map((a) => a.author)).toEqual(["Ryan Spillane"]);
+    expect(ryans?.byStep["days30:0"]?.url).toBe("https://ryan.substack.com/p/first-ae");
+    const collective = await readingsForPlan(plan, null);
+    expect(new Set(collective?.further.map((a) => a.author))).toEqual(new Set(["Ryan Spillane", "James Winn"]));
+    expect(await readingsForPlan(null, ryan)).toBeNull();
   });
 });

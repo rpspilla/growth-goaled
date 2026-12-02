@@ -6,6 +6,8 @@ import { CommitmentList } from "@/components/projects/CommitmentList";
 import { commitmentItems } from "@/lib/commitments";
 import { getConversation } from "@/lib/data/chat";
 import { companyCommitments } from "@/lib/data/commitments";
+import { ArticleLinks } from "@/components/chat/ArticleLinks";
+import { articlesForAnswers } from "@/lib/data/articles";
 import { attributionFor, getCroProfile, reviewedAnswers, unbacked } from "@/lib/data/cro";
 import { companyProjects, today } from "@/lib/data/projects";
 import { companyContext } from "../../context";
@@ -34,6 +36,7 @@ export default async function AdvisorConversationPage({ params }: { params: Prom
     reviewedAnswers(view.messages.filter((m) => m.role === "assistant").map((m) => m.id)),
   ]);
   const sources = await attributionFor([...view.recommendations.values()].flatMap((r) => (r.card.sources ?? []).map((x) => x.id)));
+  const articles = await articlesForAnswers(view.messages.filter((m) => m.role === "assistant"));
   const informedBy = (card: { sources?: { id: string; how: string }[] }) =>
     (card.sources ?? []).flatMap((x) => {
       const a = sources.get(x.id);
@@ -62,6 +65,11 @@ export default async function AdvisorConversationPage({ params }: { params: Prom
                   {m.role === "user" ? "Founder" : m.role === "advisor" ? `Advisor${m.authorId && view.authors.get(m.authorId) ? ` · ${view.authors.get(m.authorId)}` : ""}` : cro ? `${cro.name}'s CRO-Brain` : "AI CRO"}
                 </div>
                 <div className="text-base whitespace-pre-wrap" style={fg}>{m.content}</div>
+                {articles.has(m.id) && (
+                  <div className="mt-2">
+                    <ArticleLinks articles={articles.get(m.id)!} />
+                  </div>
+                )}
                 {m.role === "assistant" && unbacked(m.intelligenceIds) && !done && (
                   <p className="mt-2 inline-block text-xs font-semibold px-2 py-0.5 rounded-full" style={{ background: "var(--amber-muted)", color: "var(--amber)" }}>
                     No CRO judgment behind this answer: adopt it or correct it

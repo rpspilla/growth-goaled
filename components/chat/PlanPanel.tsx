@@ -1,5 +1,6 @@
 "use client";
 
+import type { PlanReadings } from "@/lib/articles";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { BuildingRefresh } from "@/components/deliverables/BuildingRefresh";
@@ -29,6 +30,8 @@ export type PlanPanelData = {
   current: Record<string, number | null>;
   /** Execute & Monitor: live CRO time this month and the last progress review. */
   live: { usedMinutes: number; allowanceMinutes: number; lastReview: string | null; reviewHref: string; supportHref: string } | null;
+  /** CROs' articles that go deeper on the plan (lib/articles). */
+  readings?: PlanReadings | null;
 };
 
 /** The action plan bought from this conversation, at whatever stage it's at. */
@@ -123,6 +126,7 @@ export function PlanPanel({
           {plan.live && <LiveSupport live={plan.live} />}
           <ActionPlanView
             content={plan.content}
+            readings={plan.readings}
             today={plan.status === "cancelled" ? null : plan.today}
             move={plan.status === "cancelled" ? undefined : (period, index, status) => move(plan.id, period, index, status)}
             answers={plan.status === "cancelled" ? undefined : { blobPrefix, type: (period, index, values) => answer(plan.id, period, index, values), file: (period, index, file) => answerFile(plan.id, period, index, file) }}

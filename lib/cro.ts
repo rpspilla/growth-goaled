@@ -126,7 +126,8 @@ export const parseTags = (raw: string, lower = true) => [...new Set(raw.split(",
 // ---------------------------------------------------------------------------
 
 export type Stance = { croId: string; croName: string; stance: "author" | "co_author" | "endorses" | "disputes"; note: string | null };
-export type RecordForRetrieval = Pick<CroIntelligence, "id" | "type" | "title" | "content" | "tags" | "stages" | "industries" | "expertise" | "primaryCroId" | "classification" | "evidence" | "modes" | "status" | "relatedIds" | "category"> & {
+export type RecordForRetrieval = Pick<CroIntelligence, "id" | "type" | "title" | "content" | "tags" | "stages" | "industries" | "expertise" | "primaryCroId" | "classification" | "evidence" | "modes" | "status" | "relatedIds" | "category"> &
+  Partial<Pick<CroIntelligence, "sourceUrl" | "sourceTitle">> & {
   primaryCroName: string | null;
   stances: Stance[];
   /** Confirmed conflicts with other records (opposing guidance for the same situation). */
@@ -221,6 +222,8 @@ const recordJson = (r: RecordForRetrieval) => ({
   type: INTELLIGENCE_TYPES[r.type],
   title: r.title,
   content: r.content.slice(0, 1500),
+  // From the CRO's published writing: the model may name it; the app shows the link.
+  ...(r.sourceUrl && r.sourceTitle ? { article: r.sourceTitle } : {}),
   cro: r.primaryCroName ?? "Rally Collective position",
   classification: CLASSIFICATIONS[r.classification],
   evidence: EVIDENCE_LEVELS[r.evidence],
@@ -235,6 +238,7 @@ export const INDIVIDUAL_RULES = (name: string) => `CRO MODE: the founder chose t
 - Use only what's documented. Never invent experiences, clients, companies, credentials, numbers or opinions for ${name}. You may say "${name}'s view is…" or "in ${name}'s experience…" only when a record or the profile says so.
 - A Correction record is ${name}'s fix to an earlier AI answer: follow its "right guidance".
 - When their documented intelligence doesn't cover the question, say so plainly, then give your best general CRO judgment, clearly labelled as general, not as ${name}'s view. Don't pull in other CROs' views unless the founder asks for the Collective.
+- A record with an "article" comes from that CRO's published writing. When it shaped your answer, you may point the founder to it by title in a short phrase where it helps ("${name} goes deeper on this in \"…\""); a link to it appears under your answer, so never write a URL or invent an article.
 - List in intelligence_used every record you relied on (its id) and how.`;
 
 export const COLLECTIVE_RULES = `CRO MODE: the Rally Collective. You draw on the documented intelligence of several CROs in the Rally Collective (records below, each attributed).
@@ -243,6 +247,7 @@ export const COLLECTIVE_RULES = `CRO MODE: the Rally Collective. You draw on the
 - When perspectives differ materially for this founder's question, don't force consensus and don't stage a debate: name the difference in a sentence or two, the assumption behind each view, which fits this company's context and why, and what evidence would change your recommendation. Put them in the card's perspectives (fits: true for the one you recommend).
 - Weigh relevance to this company, evidence level and experience over how many CROs hold a view.
 - Attribute by CRO name when it helps the founder trust or weigh a point; never invent a CRO, a record or an endorsement.
+- A record with an "article" comes from its CRO's published writing. When it shaped your answer, you may point the founder to it by title and author in a short phrase where it helps; a link to it appears under your answer, so never write a URL or invent an article.
 - List in intelligence_used every record you relied on (its id) and how.`;
 
 /** The block added to the AI CRO's context: the mode's rules, then the profile (individual) and records. */

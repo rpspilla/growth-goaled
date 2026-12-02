@@ -1,5 +1,7 @@
 "use client";
 
+import { ArticleLink } from "./ArticleLinks";
+import type { PlanReadings } from "@/lib/articles";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
@@ -27,6 +29,7 @@ export function ActionPlanView({
   move,
   start,
   answers,
+  readings,
 }: {
   content: ActionPlanContent;
   /** YYYY-MM-DD from the server, for "Overdue" (null: don't flag). */
@@ -41,6 +44,8 @@ export function ActionPlanView({
   start?: () => Promise<Result>;
   /** Founder: answer an input, by typing its values or with a file (uploaded under `blobPrefix`). */
   answers?: { blobPrefix: string; type: (period: string, index: number, values: Record<string, string>) => Promise<Result>; file: (period: string, index: number, file: FileRef) => Promise<Result> };
+  /** CROs' articles that go deeper: on matching milestones, and as the plan's reading list (lib/articles). */
+  readings?: PlanReadings | null;
 }) {
   const [pending, run] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -106,6 +111,11 @@ export function ActionPlanView({
         </div>
         <div className="text-sm font-medium" style={{ color: "var(--foreground)", textDecoration: s.status === "done" ? "line-through" : undefined }}>{s.step.action}</div>
         <StepMeta step={s.step as PlanStep} today={today} save={editStep ? (owner, due) => editStep(s.period, s.index, owner, due) : undefined} />
+        {readings?.byStep[s.key] && (
+          <div className="pt-0.5" draggable={false} onDragStart={(e) => e.stopPropagation()}>
+            <ArticleLink article={readings.byStep[s.key]!} compact />
+          </div>
+        )}
         {s.step.request &&
           (answers ? (
             <RequestAnswer
@@ -201,6 +211,21 @@ export function ActionPlanView({
           );
         })}
       </div>
+      {readings && readings.further.length > 0 && (
+        <section aria-label="Further reading" className="rounded-xl p-4 space-y-2" style={{ background: "var(--muted)" }}>
+          <h4 className="text-sm font-semibold" style={{ color: "var(--foreground)" }}>
+            Further reading{new Set(readings.further.map((a) => a.author)).size === 1 && readings.further[0]!.author ? ` from ${readings.further[0]!.author}` : ""}
+          </h4>
+          <p className="text-xs" style={{ color: "var(--muted-foreground)" }}>Articles that go deeper on this plan. Milestones with a matching article link to it on their card.</p>
+          <ul className="space-y-1">
+            {readings.further.map((a) => (
+              <li key={a.url}>
+                <ArticleLink article={a} showAuthor={new Set(readings.further.map((x) => x.author)).size > 1} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {targets && (targets.save || (content.targets?.length ?? 0) > 0) && <PlanTargets targets={content.targets ?? []} current={targets.current} save={targets.save} />}
       {error && <p role="alert" className="text-sm" style={{ color: "var(--red)" }}>{error}</p>}
     </div>

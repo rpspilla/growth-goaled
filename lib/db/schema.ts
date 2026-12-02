@@ -1781,6 +1781,9 @@ export const croIntelligence = pgTable(
     // Where an imported record came from in its source (e.g. the workbook's scenario id "GG-001"):
     // re-importing updates the same record instead of adding another
     sourceKey: text("source_key"),
+    // The published article it came from (e.g. a CRO's Substack post): shown as a link to founders
+    sourceUrl: text("source_url"),
+    sourceTitle: text("source_title"),
     // Where it may be used: an individual CRO's conversations, the Collective, or both
     modes: intelligenceMode("modes").array().notNull().default(sql`'{individual,collective}'::intelligence_mode[]`),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
