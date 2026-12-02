@@ -24,7 +24,11 @@ export default async function SubstackImportPage() {
           Each post is read for the separate pieces of advice in it: decisions, diagnoses, frameworks, lessons and views. Each becomes a record attributed to the CRO, in their words, linked to the post and tagged so Rally can find it when a founder asks about that topic. Posts already imported are skipped.
         </p>
       </header>
-      {canImport ? (
+      {canImport && cros.length === 0 ? (
+        <p className="surface p-5 text-sm" style={muted}>
+          There are no CRO profiles yet, so there&apos;s nobody to import posts for. <Link href="/advisor/cros" className="link">Add a CRO in the CRO network</Link> first.
+        </p>
+      ) : canImport ? (
         <SubstackImport
           cros={cros.map((c) => ({ id: c.id, name: c.name }))}
           lockedCroId={user.role === "admin" ? null : (mine?.id ?? null)}
