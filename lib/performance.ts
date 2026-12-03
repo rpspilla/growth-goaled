@@ -15,6 +15,7 @@ export const METRIC_GROUPS: { id: string; title: string; lead: string; metrics: 
 
 /** One line on why each metric matters to a Seed or Series A founder. */
 export const WHY: Record<MetricKey, string> = {
+  revenue: "What the business actually brought in over the period, recurring and one-off.",
   arr: "The size of the recurring business; most other metrics are judged relative to it.",
   arr_growth: "The headline investors look at first: how fast recurring revenue grew in a year.",
   mom_growth: "Shows whether growth is speeding up or slowing down, month to month.",

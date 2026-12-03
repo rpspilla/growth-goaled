@@ -39,6 +39,8 @@ export const METRICS = {
   quota_attainment: { label: "Quota Attainment", unit: "percent", format: "percent", lowerIsBetter: false, definition: "New business closed by your salespeople as a share of their targets." },
   ramp_months: { label: "AE Ramp Time", unit: "months", format: "months", lowerIsBetter: true, definition: "How long a new account executive takes to reach full productivity." },
   forecast_accuracy: { label: "Forecast Accuracy", unit: "percent", format: "percent", lowerIsBetter: false, definition: "How close your sales forecast came to what actually closed." },
+  // Advisor workspace (Dec 3, 2026): revenue for a stated period, kept apart from ARR
+  revenue: { label: "Revenue", unit: "usd", format: "currency", lowerIsBetter: false, definition: "Total revenue recognised in a reporting period (recurring and one-off). Always read with its period: a month, a quarter or a year." },
   founder_closed_share: { label: "Founder-Closed Share", unit: "percent", format: "percent", lowerIsBetter: true, definition: "The share of deals where a founder was needed to close." },
 } as const satisfies Record<string, MetricDefinition>;
 
