@@ -33,22 +33,20 @@ export function founderNav(): NavItem[] {
 }
 
 /**
- * The same menu on the advisor's view of a company. Items without their own advisor page open the
- * matching section of the company page.
+ * The advisor's view of one company (advisor workspace, Dec 3, 2026): four places that follow how an
+ * advisor works (prepare, engage, act; reference last) instead of mirroring the founder's menu.
+ * Pages that live under a section (a conversation, a call, a project, the data and documents pages)
+ * mark that section as current.
  */
+export const ADVISOR_COMPANY_SECTIONS = ["Overview", "Rally", "Growth Plan", "Company Information"] as const;
+
 export function advisorNav(companyId: string): NavItem[] {
   const base = `/advisor/companies/${companyId}`;
-  const [, details, team, overview, projects, data, performance, documents] = NAV_LABELS;
-  const section = (id: string) => ({ href: `${base}#${id}`, match: `${base}#${id}` });
+  const [overview, rally, plan, info] = ADVISOR_COMPANY_SECTIONS;
   return [
-    // The founder's conversations with their AI CRO, on the company page
-    { ...section("whats-next"), label: "Conversations" },
-    { ...section("details"), label: details },
-    { ...section("people"), label: team },
     { href: base, label: overview, exact: true },
-    { href: `${base}/projects`, label: projects },
-    { href: `${base}/data`, label: data },
-    { ...section("business-updates"), label: performance },
-    { href: `${base}/documents`, label: documents },
+    { href: `${base}/rally`, label: rally, match: `${base}/rally`, also: [`${base}/conversations`, `${base}/calls`] },
+    { href: `${base}/plan`, label: plan, also: [`${base}/projects`] },
+    { href: `${base}/info`, label: info, also: [`${base}/data`, `${base}/documents`, `${base}/baseline`, `${base}/library`, `${base}/progress`] },
   ];
 }

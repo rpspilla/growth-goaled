@@ -102,3 +102,45 @@ export async function transcribe(file: { filename: string; type: string; bytes: 
   const json = (await res.json()) as { text?: string };
   return (json.text ?? "").trim();
 }
+
+type ScribeWord = { text: string; start?: number; end?: number; type?: string; speaker_id?: string };
+
+/** Pure: Scribe's words grouped into speaker turns, each opened with its time ("[3:05] Speaker 1: …"). */
+export function transcriptFromWords(words: ScribeWord[], clock: (s: number) => string): string {
+  const turns: { speaker: string; start: number; text: string }[] = [];
+  for (const w of words) {
+    if (w.type === "audio_event") continue;
+    const speaker = w.speaker_id ?? "speaker_0";
+    const last = turns.at(-1);
+    if (!last || (last.speaker !== speaker && w.type !== "spacing")) turns.push({ speaker, start: w.start ?? 0, text: w.type === "spacing" ? "" : w.text });
+    else last.text += w.text;
+  }
+  const label = (s: string) => `Speaker ${Number(/\d+/.exec(s)?.[0] ?? 0) + 1}`;
+  return turns
+    .filter((t) => t.text.trim())
+    .map((t) => `[${clock(t.start)}] ${label(t.speaker)}: ${t.text.trim()}`)
+    .join("\n");
+}
+
+/**
+ * A recorded founder call to text, with speakers and times (ElevenLabs Scribe, diarized). Returns
+ * the transcript and the call's length in seconds.
+ */
+export async function transcribeRecording(file: { filename: string; type: string; bytes: Uint8Array }, clock: (s: number) => string): Promise<{ text: string; seconds: number | null }> {
+  if (e2eEnabled()) return { text: "[0:00] Speaker 1: Test mode. We closed the quarter at $2.4 million ARR and net retention is about 104%.\n[0:12] Speaker 2: What's slowing you down?\n[0:15] Speaker 1: Outbound pipeline has dried up since the summer.", seconds: 20 };
+  if (!key()) throw new VoiceError("Transcription isn't switched on: add ELEVENLABS_API_KEY in Vercel, or paste the transcript instead.");
+  const form = new FormData();
+  form.set("model_id", process.env.ELEVENLABS_STT_MODEL || "scribe_v1");
+  form.set("diarize", "true");
+  form.set("timestamps_granularity", "word");
+  form.set("tag_audio_events", "false");
+  form.set("file", new Blob([file.bytes as BlobPart], { type: file.type || "audio/mpeg" }), file.filename);
+  const res = await fetch(`${API}/speech-to-text`, { method: "POST", headers: { "xi-api-key": key() }, body: form });
+  if (!res.ok) throw await failure(res, "transcribe the call");
+  const json = (await res.json()) as { text?: string; words?: ScribeWord[] };
+  const words = json.words ?? [];
+  const seconds = words.reduce((m, w) => Math.max(m, w.end ?? 0), 0) || null;
+  const text = words.length ? transcriptFromWords(words, clock) : (json.text ?? "").trim();
+  if (!text) throw new VoiceError("No speech was found in the recording.");
+  return { text, seconds: seconds === null ? null : Math.round(seconds) };
+}
