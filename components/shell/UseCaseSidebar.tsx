@@ -12,7 +12,7 @@ export type SwitcherOption = { id: string; label: string };
  * `…#people`, never shows as current); `steps` are shown indented under it (Data, Results and Action
  * plan under Growth Projects while a growth project is active).
  */
-export type NavItem = { href: string; label: string; match?: string; exact?: boolean; steps?: StepState[] };
+export type NavItem = { href: string; label: string; match?: string; exact?: boolean; steps?: StepState[]; /** Other paths (and their sub-pages) that mark this item current. */ also?: string[] };
 
 /**
  * The founder sidebar (and the advisor's mirror of it): a heading that opens and closes the menu,
@@ -58,7 +58,7 @@ export function UseCaseSidebar({
       <div id="sidebar-company" className={`space-y-0.5 ${collapsible ? "pl-2" : ""}`} hidden={collapsible && !open}>
         {items.map((item) => (
           <div key={item.href}>
-            <NavLink href={item.href} match={item.match} exact={item.exact}>
+            <NavLink href={item.href} match={item.match} exact={item.exact} also={item.also}>
               {(active) => <span className="font-medium" style={{ color: active ? "#fff" : undefined }}>{item.label}</span>}
             </NavLink>
             {item.steps && item.steps.length > 0 && <Steps steps={item.steps} options={options} activeUseCase={activeUseCase} select={select} />}

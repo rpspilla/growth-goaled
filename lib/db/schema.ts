@@ -1955,3 +1955,72 @@ export const betaFeedback = pgTable("beta_feedback", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 export type BetaFeedback = typeof betaFeedback.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Advisor workspace (Dec 3, 2026): recorded founder calls, and the Advisor Brief written after
+// every Rally conversation and uploaded call. Nothing in a brief changes company data until the
+// advisor confirms it: proposed metric updates become accepted data points only on confirmation.
+// ---------------------------------------------------------------------------
+
+export const callStatus = pgEnum("call_status", ["uploaded", "transcribing", "analyzing", "ready", "failed"]);
+export const transcriptSource = pgEnum("transcript_source", ["recording", "pasted", "file"]);
+
+/** A recorded conversation with the founder, uploaded by the advisor (or its transcript, pasted or as a file). */
+export const recordedCalls = pgTable(
+  "recorded_calls",
+  {
+    id: id(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    heldOn: date("held_on", { mode: "string" }).notNull(),
+    // The private recording in Blob storage, when one was uploaded
+    blobUrl: text("blob_url"),
+    filename: text("filename"),
+    mime: text("mime"),
+    size: integer("size"),
+    transcript: text("transcript"),
+    transcriptSource: transcriptSource("transcript_source"),
+    durationSeconds: integer("duration_seconds"),
+    status: callStatus("status").notNull().default("uploaded"),
+    error: text("error"),
+    uploadedBy: uuid("uploaded_by").references(() => users.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("recorded_calls_company_idx").on(t.companyId, t.heldOn)],
+);
+export type RecordedCall = typeof recordedCalls.$inferSelect;
+
+export const briefStatus = pgEnum("brief_status", ["generating", "ready", "failed"]);
+
+/** The Advisor Brief for one interaction (a Rally conversation or an uploaded call). Content shape: lib/briefs.ts. */
+export const advisorBriefs = pgTable(
+  "advisor_briefs",
+  {
+    id: id(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    conversationId: uuid("conversation_id").references(() => conversations.id, { onDelete: "cascade" }),
+    callId: uuid("call_id").references(() => recordedCalls.id, { onDelete: "cascade" }),
+    status: briefStatus("status").notNull().default("generating"),
+    content: jsonb("content").$type<import("@/lib/briefs").BriefContent>(),
+    // The newest message (conversation) the brief covers, so a stale brief can be refreshed
+    coversUntil: timestamp("covers_until", { withTimezone: true }),
+    error: text("error"),
+    model: text("model"),
+    tokensIn: integer("tokens_in"),
+    tokensOut: integer("tokens_out"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    editedBy: uuid("edited_by").references(() => users.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [
+    index("advisor_briefs_company_idx").on(t.companyId, t.createdAt),
+    uniqueIndex("advisor_briefs_conversation_idx").on(t.conversationId),
+    uniqueIndex("advisor_briefs_call_idx").on(t.callId),
+  ],
+);
+export type AdvisorBrief = typeof advisorBriefs.$inferSelect;

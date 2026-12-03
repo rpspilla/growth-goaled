@@ -3,6 +3,12 @@ import { db, schema } from "@/lib/db";
 
 export type EventName =
   | "conversation_started"
+  | "call_uploaded"
+  | "brief_written"
+  | "brief_item_updated"
+  | "metric_update_confirmed"
+  | "metric_update_dismissed"
+  | "growth_plan_item_created"
   | "guest_chat_started"
   | "guest_recommendation"
   | "guest_email_given"

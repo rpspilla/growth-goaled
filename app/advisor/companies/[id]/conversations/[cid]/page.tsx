@@ -12,23 +12,36 @@ import { attributionFor, getCroProfile, reviewedAnswers, unbacked } from "@/lib/
 import { companyProjects, today } from "@/lib/data/projects";
 import { companyContext } from "../../context";
 import { adoptAnswerAction, advisorNoteAction, correctionAction } from "../../actions";
+import { after } from "next/server";
+import { AdvisorBriefView } from "@/components/workspace/AdvisorBriefView";
+import { claimConversationBrief, getBrief, writeBrief } from "@/lib/data/briefs";
+import { primarySlots } from "@/lib/data/primary-metrics";
+import { planChoices } from "@/lib/data/workspace";
 
 export const metadata = { title: "Conversation" };
+// The brief is written after the page responds, within this budget.
+export const maxDuration = 300;
 
 const fg = { color: "var(--foreground)" };
 const muted = { color: "var(--muted-foreground)" };
 
 /**
- * One of the founder's conversations with their AI CRO, for their advisor (Nov 24, 2026): every
- * message and decision card, what it was committed to, and a note from the advisor, which the AI
- * follows from then on and the founder is emailed about.
+ * One of the founder's conversations with their AI CRO, for their advisor (Nov 24, 2026): its
+ * Advisor Brief first (Dec 3, 2026), then every message and decision card, what it was committed
+ * to, and a note from the advisor, which the AI follows from then on and the founder is emailed about.
  */
 export default async function AdvisorConversationPage({ params }: { params: Promise<{ id: string; cid: string }> }) {
   const { id, cid } = await params;
-  const { company } = await companyContext(id);
+  const { user, company } = await companyContext(id);
   if (!/^[0-9a-f-]{36}$/.test(cid)) notFound();
   const view = await getConversation(company, cid);
   if (!view) notFound();
+  // Every conversation gets an Advisor Brief: written now if missing, rewritten when there are new messages.
+  const claimed = await claimConversationBrief(company, view.conversation.id);
+  if (claimed) after(() => writeBrief(claimed));
+  const [brief, slots, plan] = await Promise.all([getBrief(company, { conversationId: view.conversation.id }), primarySlots(company), planChoices(company, user)]);
+  const newest = view.messages.at(-1)?.createdAt ?? null;
+  const stale = Boolean(brief?.content && newest && (!brief.coversUntil || newest > brief.coversUntil));
   const [cro, projects, commitments, reviewed] = await Promise.all([
     view.conversation.croId ? getCroProfile(view.conversation.croId) : Promise.resolve(null),
     companyProjects(company),
@@ -47,13 +60,16 @@ export default async function AdvisorConversationPage({ params }: { params: Prom
   return (
     <div className="page space-y-6 max-w-5xl">
       <div>
-        <Link href={`/advisor/companies/${company.id}#whats-next`} className="link text-sm">← {company.name}: conversations</Link>
+        <Link href={`/advisor/companies/${company.id}/rally`} className="link text-sm">← Rally</Link>
         <h1 className="font-display text-3xl mt-2" style={fg}>{view.conversation.title}</h1>
         <p className="text-sm mt-1" style={muted}>
           {cro ? `With ${cro.name}'s CRO-Brain` : "With the Rally Collective Brain"} · started {view.conversation.createdAt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
         </p>
       </div>
 
+      {view.messages.length > 0 && <AdvisorBriefView companyId={company.id} brief={brief} kind="conversation" sourceId={view.conversation.id} slots={slots} plan={plan} stale={stale} />}
+
+      <h2 className="text-lg font-semibold" style={fg}>Conversation</h2>
       <ol aria-label="Conversation" className="space-y-4">
         {view.messages.map((m) => {
           const rec = m.recommendationId ? view.recommendations.get(m.recommendationId) : undefined;

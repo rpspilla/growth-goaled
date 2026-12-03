@@ -1,353 +1,229 @@
 import Link from "next/link";
-import { HealthPicker, SummaryEditor } from "@/components/advisor/CompanyControls";
-import { listAdvisoryRequests } from "@/lib/data/advisory";
-import { latestMetrics, portfolioRows, userName } from "@/lib/data/portfolio";
-import { formatMetric, type MetricKey } from "@/lib/metrics";
-import { getUseCase, targetSummary } from "@/lib/use-cases";
-import { STEPS, journeyStage } from "@/lib/use-cases/steps";
-import { chooseFigureForCompany, enterFigureForCompany, clearBusinessUpdateAction, setBusinessUpdateDateAction, deleteDataRequestAction, createContractAction, removeContractAction, updateContractAction, uploadContractAction, rereadContractAction, updateContractDetailsAction, cancelCompanyInviteAction, inviteCompanyMemberAction, removeCompanyMemberAction, requestDataAction, setCurrentPlanAction, updateHealth, updateSummary } from "./actions";
-import { DataRequestForm } from "@/components/advisor/DataRequestForm";
-import { ContractsPanel } from "@/components/advisor/ContractsPanel";
-import { listContracts } from "@/lib/data/contracts";
-import { BILLING_CYCLES } from "@/lib/contracts";
-import { formatPrice } from "@/lib/pricing";
-import { listDataRequests, REQUEST_ITEMS } from "@/lib/data/data-requests";
-import { BUSINESS_METRICS, businessMetrics, type BusinessKey } from "@/lib/data/business-metrics";
-import { TeamPanel } from "@/components/team/TeamPanel";
-import { companyPeople } from "@/lib/data/team";
+import { after } from "next/server";
+import { SummaryEditor } from "@/components/advisor/CompanyControls";
+import { PrimaryMetrics } from "@/components/workspace/PrimaryMetrics";
+import { AddToPlan, AutoRefresh } from "@/components/workspace/Controls";
+import { HELP_LABEL, KIND_LABEL, openCount } from "@/lib/briefs";
+import { isOverdue } from "@/lib/commitments";
+import { claimRecentBriefs, writeBrief } from "@/lib/data/briefs";
+import { userName } from "@/lib/data/portfolio";
+import { primarySlots } from "@/lib/data/primary-metrics";
+import { today } from "@/lib/data/projects";
+import { nextAction, planChoices, workspace } from "@/lib/data/workspace";
 import { companyContext } from "./context";
-import { listConversations } from "@/lib/data/chat";
-import { founderPlans } from "@/lib/data/action-plans";
-import { arrGrowth } from "@/lib/data/performance";
-import { figureChoices } from "@/lib/data/figures";
-import { FigureChecker } from "@/components/use-cases/FigureChecker";
+import { updateSummary } from "./actions";
+import { createPlanItemAction } from "./workspace-actions";
 
-const CARDS: MetricKey[] = ["arr", "arr_growth", "nrr", "acv"];
-const card = { background: "var(--card)", borderColor: "var(--border)" };
+export const metadata = { title: "Overview" };
+// Briefs for recent conversations are written after the page responds, within this budget.
+export const maxDuration = 300;
 
-/** Step 1 mirrored: company summary, its use cases and which step each is on. */
+const fg = { color: "var(--foreground)" };
+const muted = { color: "var(--muted-foreground)" };
+const HEALTH = { good: ["On track", "var(--green)", "var(--green-muted)"], watch: ["Watch", "#92400E", "var(--amber-muted)"], critical: ["At risk", "var(--red)", "var(--red-muted)"] } as const;
+const day = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+const dayLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+function H2({ children, href, more }: { children: React.ReactNode; href?: string; more?: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 mb-2">
+      <h2 className="text-lg font-semibold" style={fg}>{children}</h2>
+      {href && (
+        <Link href={href} className="text-sm link">
+          {more ?? "See all"} →
+        </Link>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The advisor's Overview of a portfolio company (advisor workspace, Dec 3, 2026). Answers, in
+ * order: where is this company today, what changed since the last interaction, what does the
+ * founder need help with, what opportunities have we found, and what should I do next.
+ */
 export default async function CompanyOverviewPage({ params }: { params: Promise<{ id: string }> }) {
-  const { user, company, useCases } = await companyContext((await params).id);
-  const isAdmin = user.role === "admin";
-  const [metrics, [row], summaryBy, advisory] = await Promise.all([
-    latestMetrics([company.id]).then((m) => m.get(company.id) ?? new Map()),
-    portfolioRows([company]),
-    userName(company.advisorSummaryBy),
-    listAdvisoryRequests([company.id]),
-  ]);
-  const [people, requests, biz, contracts, questions, plans] = await Promise.all([companyPeople(company.id), listDataRequests(company.id), businessMetrics(company), listContracts(company.id), listConversations(company, 50), founderPlans(company)]);
-  const [growth, tileFigures] = await Promise.all([arrGrowth(company), figureChoices(company, ["arr", "nrr", "acv"])]);
-  // Tiles whose figure has several values on file that disagree: the advisor picks the right one here.
-  const disagreeing = tileFigures.filter((f) => f.state === "conflict");
-  const plansByConversation = new Map(plans.map((p) => [p.conversationId, p.id]));
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const bizKeys = Object.keys(BUSINESS_METRICS) as BusinessKey[];
-  const day = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  const { user, company } = await companyContext((await params).id);
+  const claimed = await claimRecentBriefs(company);
+  if (claimed.length) after(() => Promise.all(claimed.map((id) => writeBrief(id))));
+  const [slots, w, choices, summaryBy] = await Promise.all([primarySlots(company), workspace(company, user), planChoices(company, user), userName(company.advisorSummaryBy)]);
   const base = `/advisor/companies/${company.id}`;
+  const now = today();
+  const toReview = slots.reduce((n, s) => n + s.toReview.length, 0);
+  const next = nextAction(w, toReview, base, now);
+  const health = company.health ? HEALTH[company.health] : null;
+
+  // What changed since the interaction before the latest one.
+  const since = w.briefs[1]?.at ?? null;
+  const newValues = since ? slots.reduce((n, s) => n + [...s.toReview, ...s.history, ...(s.current ? [s.current] : [])].filter((v) => v.createdAt > since).length, 0) : 0;
+  const closed = since ? w.commitments.filter((c) => c.status === "done" && c.closedAt && c.closedAt > since).length : 0;
+
+  const mine = new Set([choices.advisorName.toLowerCase(), "growth goaled", "advisor"]);
+  const myActions = w.open.filter((c) => mine.has(c.owner.trim().toLowerCase()) || isOverdue(c, now)).slice(0, 5);
+  const review = [
+    toReview ? { text: `${toReview} metric value${toReview === 1 ? "" : "s"} from files to confirm or dismiss`, href: `${base}/info#metrics` } : null,
+    w.metricUpdates ? { text: `${w.metricUpdates} metric update${w.metricUpdates === 1 ? "" : "s"} heard in conversations`, href: `${base}/rally` } : null,
+    ...w.briefs.filter((b) => openCount(b.content) > 0).slice(0, 3).map((b) => ({ text: `Brief: ${b.title} · ${openCount(b.content)} to review`, href: b.href })),
+    ...w.plans.map((p) => ({ text: `Action plan awaiting approval: ${p.title}`, href: `/advisor/plans/${p.plan.id}` })),
+    w.advisory.length ? { text: `${w.advisory.length} new advisory request${w.advisory.length === 1 ? "" : "s"}`, href: `${base}/info#requests` } : null,
+  ].filter((x): x is { text: string; href: string } => Boolean(x));
 
   return (
-    <div className="page space-y-6">
-      <div id="details" className="flex items-start justify-between gap-4 scroll-mt-6">
-        <div>
-          <div className="flex items-center gap-3 mb-2 flex-wrap">
-            <h1 className="font-display text-3xl font-normal" style={{ color: "var(--foreground)" }}>{company.name}</h1>
-            {company.stage && <span className="text-xs px-2.5 py-1 rounded-full font-medium" style={{ background: "var(--blue-muted)", color: "var(--blue)" }}>{company.stage}</span>}
-            {row && row.attention.length > 0 && <span className="text-xs px-2.5 py-1 rounded-full font-medium" style={{ background: "var(--amber-muted)", color: "var(--amber)" }}>Attention required</span>}
-            {company.isSample && <span className="text-xs" style={{ color: "var(--muted-foreground)" }}>(sample)</span>}
-          </div>
-          <p className="text-sm" style={{ color: "var(--muted-foreground)" }}>
-            {[company.industry, company.website?.replace(/^https?:\/\//, ""), company.salesModel].filter(Boolean).join(" · ") || "No profile details yet"}
-          </p>
-          <div className="mt-3">
-            <HealthPicker companyId={company.id} health={company.health} update={updateHealth} />
-          </div>
+    <div className="page space-y-8">
+      <AutoRefresh active={w.briefs.some((b) => b.status === "generating")} ms={6000} />
+      <header className="space-y-3">
+        <div className="flex items-center gap-3 flex-wrap">
+          <h1 className="font-display text-3xl font-normal" style={fg}>{company.name}</h1>
+          {company.stage && <span className="text-xs px-2.5 py-1 rounded-full font-medium" style={{ background: "var(--blue-muted)", color: "var(--blue)" }}>{company.stage}</span>}
+          {health && <span className="text-xs px-2.5 py-1 rounded-full font-medium" style={{ background: health[2], color: health[1] }}>{health[0]}</span>}
+          {company.isSample && <span className="text-xs" style={muted}>(sample)</span>}
         </div>
-      </div>
-
-      {row && row.attention.length > 0 && (
-        <ul className="text-sm rounded-xl border p-4 space-y-1" style={{ ...card, borderColor: "var(--amber)" }}>
-          {row.attention.map((t) => <li key={t} style={{ color: "var(--foreground)" }}>• {t}</li>)}
-        </ul>
-      )}
-
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {CARDS.map((m) => {
-          if (m === "arr_growth") {
-            const up = growth && growth.pct >= 0;
-            return (
-              <div key={m} className="rounded-xl border p-4" style={card} aria-label="Growth since the last data update">
-                <div className="label mb-1" style={{ color: "var(--muted-foreground)" }}>Growth</div>
-                {growth ? (
-                  <>
-                    <div className="font-mono text-xl font-semibold" style={{ color: up ? "var(--green)" : "var(--red)" }}>
-                      {up ? "▲ +" : "▼ "}{growth.pct.toLocaleString("en-US")}%
-                    </div>
-                    <div className="text-xs mt-1" style={{ color: "var(--muted-foreground)" }}>
-                      Since the {day(growth.from.at)} update · {formatMetric("arr", growth.from.value)}{growth.from.period ? ` (${growth.from.period})` : ""} → {formatMetric("arr", growth.to.value)}{growth.to.period ? ` (${growth.to.period})` : ""}
-                      {!growth.from.confirmed && " · earlier figure not confirmed"}
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="font-mono text-xl font-semibold" style={{ color: "var(--muted-foreground)" }}>—</div>
-                    <div className="text-xs mt-1" style={{ color: "var(--muted-foreground)" }}>Shows once there are two data updates to compare.</div>
-                  </>
-                )}
-              </div>
-            );
-          }
-          const v = metrics.get(m);
-          const conflict = disagreeing.some((f) => f.metric === m);
-          return (
-            <div key={m} className="rounded-xl border p-4" style={conflict ? { ...card, borderColor: "var(--amber)" } : card}>
-              <div className="label mb-1" style={{ color: "var(--muted-foreground)" }}>{m.toUpperCase()}</div>
-              <div className="font-mono text-xl font-semibold" style={{ color: v ? "var(--foreground)" : "var(--muted-foreground)" }}>{v ? formatMetric(m, v.value) : "—"}</div>
-              {conflict && <a href="#check-figures" className="text-xs font-medium" style={{ color: "#92400E" }}>Values disagree · choose the right one ↓</a>}
-            </div>
-          );
-        })}
-      </div>
-
-
-      {disagreeing.length > 0 && (
-        <section id="check-figures" aria-labelledby="check-figures-h" className="rounded-xl border p-5 space-y-2 scroll-mt-6" style={{ ...card, borderColor: "var(--amber)" }}>
-          <h2 id="check-figures-h" className="text-lg font-semibold" style={{ color: "var(--foreground)" }}>Choose the right figure</h2>
-          <p className="text-sm" style={{ color: "var(--muted-foreground)" }}>
-            These have more than one value on file. Press <strong>Use this one</strong> on the correct value: it becomes the figure shown above, and the values that disagree are set aside.
-          </p>
-          <FigureChecker choices={disagreeing} choose={chooseFigureForCompany.bind(null, company.id)} enter={enterFigureForCompany.bind(null, company.id)} />
-        </section>
-      )}
-
-      <section>
-        <h2 className="text-lg font-semibold mb-2" style={{ color: "var(--foreground)" }}>Growth questions</h2>
-        <div className="rounded-xl border divide-y" style={card}>
-          {useCases.length === 0 && (
-            <div className="p-4 text-sm" style={{ color: "var(--muted-foreground)" }}>
-              The founder hasn&apos;t picked a use case yet. <Link href={`${base}/library`} style={{ color: "var(--green)" }}>Open the library</Link> to grant one for a pilot.
-            </div>
-          )}
-          {useCases.flatMap((u) => {
-            const def = getUseCase(u.useCase);
-            if (!def) return [];
-            const n = 1 + journeyStage(u.activatedAt ? { useCase: def.id, status: u.status } : null);
-            const step = STEPS[n]!;
-            const target = targetSummary(u.objective);
-            return [
-              <div key={u.id} className="flex items-center gap-4 px-4 py-3 text-base flex-wrap" style={{ borderColor: "var(--border)" }}>
-                <div className="flex-1">
-                  <div className="font-medium" style={{ color: "var(--foreground)" }}>{def.shortTitle}</div>
-                  <div className="text-sm" style={{ color: "var(--muted-foreground)" }}>
-                    {u.activatedAt ? `Purchased ${u.activatedAt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} · ${u.activation === "advisor" ? "granted by advisor" : "paid"}` : "Free Snapshot only"}
-                    {target && ` · founder's target: ${target}`}
-                  </div>
-                </div>
-                <span className="text-sm font-medium" style={{ color: "var(--muted-foreground)" }}>Step {n + 1} · {step.label}</span>
-              </div>,
-            ];
-          })}
+        <p className="text-sm" style={muted}>
+          {w.lastInteraction ? `Last interaction ${day(w.lastInteraction)}` : "No interactions yet"}
+          {company.industry ? ` · ${company.industry}` : ""}
+        </p>
+        <div className="rounded-xl px-5 py-4 flex items-center gap-4 flex-wrap" style={{ background: "var(--navy)", color: "#fff" }} role="note" aria-label="Next action">
+          <div className="flex-1 min-w-[14rem]">
+            <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "#8FA3B8" }}>Next</div>
+            <div className="text-base">{next.text}</div>
+          </div>
+          <Link href={next.href} className="btn btn-primary btn-sm">
+            {next.cta}
+          </Link>
         </div>
+      </header>
+
+      <section id="metrics" aria-label="Where the company is today" className="scroll-mt-6">
+        <H2 href={`${base}/info#metrics`} more="History and sources">Where they are today</H2>
+        <PrimaryMetrics companyId={company.id} slots={slots} />
       </section>
 
-      {advisory.length > 0 && (
-        <section>
-          <h2 className="text-lg font-semibold mb-2" style={{ color: "var(--foreground)" }}>Advisory requests</h2>
-          <div className="rounded-xl border divide-y" style={card}>
-            {advisory.map((a) => (
-              <div key={a.id} className="px-4 py-3 text-sm" style={{ borderColor: "var(--border)" }}>
-                <div className="flex gap-2 flex-wrap text-xs" style={{ color: "var(--muted-foreground)" }}>
-                  <span className="font-semibold" style={{ color: a.status === "new" ? "var(--amber)" : "var(--muted-foreground)" }}>{a.status === "new" ? "New" : a.status}</span>
-                  <span>{a.createdAt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>
-                  {a.useCase && getUseCase(a.useCase) && <span>· {getUseCase(a.useCase)!.shortTitle}</span>}
-                </div>
-                <div style={{ color: "var(--foreground)" }}>{a.message ?? "No message."}</div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      <div className="grid md:grid-cols-3 gap-6">
-        <div className="rounded-xl border p-5" style={card}>
-          <div className="label mb-3" style={{ color: "var(--muted-foreground)" }}>Growth Intelligence Score</div>
-          <div className="font-mono text-4xl font-semibold mb-1" style={{ color: "var(--foreground)" }}>{row?.score != null ? Math.round(row.score) : "—"}</div>
-          {row?.score != null && (
-            <div className="h-1.5 rounded-full mb-2" style={{ background: "var(--muted)" }}>
-              <div className="h-1.5 rounded-full" style={{ width: `${Math.min(100, row.score)}%`, background: "var(--green)" }} />
-            </div>
-          )}
-        </div>
-      </div>
-
-      <SummaryEditor
-        companyId={company.id}
-        summary={company.advisorSummary}
-        meta={company.advisorSummaryAt ? `${summaryBy ?? "Advisor"} · ${company.advisorSummaryAt.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : null}
-        save={updateSummary}
-      />
-
-      {!company.isSample && (
-        <div className="grid lg:grid-cols-2 gap-6">
-          <section aria-label="Current plan" className="rounded-xl border p-5 space-y-3" style={card}>
-            <div>
-              <h2 className="text-lg font-semibold" style={{ color: "var(--foreground)" }}>Current plan</h2>
-              <p className="text-sm" style={{ color: "var(--muted-foreground)" }}>What {company.name} is working on with you. It leads their Overview and Performance pages; leave it empty to show their latest action plan instead.</p>
-            </div>
-            <form action={setCurrentPlanAction.bind(null, company.id)} className="flex gap-2 flex-wrap">
-              <input name="plan" defaultValue={company.currentPlan ?? ""} placeholder="e.g. Sales Hiring" aria-label="Current plan name" className="field flex-1 min-w-[12rem]" maxLength={120} />
-              <button type="submit" className="btn btn-secondary">Save</button>
-            </form>
-          </section>
-          <section aria-label="Request data" className="rounded-xl border p-5 space-y-3" style={card}>
-            <div>
-              <h2 className="text-lg font-semibold" style={{ color: "var(--foreground)" }}>Request data</h2>
-              <p className="text-sm" style={{ color: "var(--muted-foreground)" }}>Everyone at {company.name} gets an email with a button that opens their upload page. You&apos;re emailed when they share files.</p>
-            </div>
-            <DataRequestForm items={REQUEST_ITEMS} send={requestDataAction.bind(null, company.id)} />
-            {requests.length > 0 && (
-              <div className="border-t pt-2 space-y-1" style={{ borderColor: "var(--border)" }}>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold" style={{ color: "var(--foreground)" }}>Sent requests</span>
-                  {requests.length > 1 && (
-                    <form action={deleteDataRequestAction.bind(null, company.id, "all")}>
-                      <button type="submit" className="text-sm" style={{ color: "var(--red)" }}>Clear all</button>
-                    </form>
-                  )}
-                </div>
-                <ul aria-label="Data requests" className="text-sm divide-y" style={{ borderColor: "var(--border)" }}>
-                  {requests.map((r) => (
-                    <li key={r.id} className="py-2 flex gap-3 items-baseline" style={{ borderColor: "var(--border)" }}>
-                      <span className="font-semibold shrink-0" style={{ color: r.fulfilledAt ? "var(--green)" : "var(--amber)" }}>{r.fulfilledAt ? `Received ${day(r.fulfilledAt)}` : "Waiting"}</span>
-                      <span className="flex-1 min-w-0" style={{ color: "var(--foreground)" }}>{[...r.items, r.message].filter(Boolean).join(" · ")}</span>
-                      <span className="shrink-0" style={{ color: "var(--muted-foreground)" }}>{day(r.createdAt)}</span>
-                      <form action={deleteDataRequestAction.bind(null, company.id, r.id)} className="shrink-0">
-                        <button type="submit" className="text-sm" style={{ color: "var(--red)" }} aria-label={`Delete the request from ${day(r.createdAt)}`}>Delete</button>
-                      </form>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </section>
-        </div>
-      )}
-
-      {!company.isSample && (
-        <section aria-label="Contracts and billing" className="rounded-xl border p-5 space-y-3" style={card}>
-          <div>
-            <h2 className="text-lg font-semibold" style={{ color: "var(--foreground)" }}>Contracts and billing</h2>
-            <p className="text-sm" style={{ color: "var(--muted-foreground)" }}>Drop in what {company.name} has signed with Growth Goaled: we read it and show the terms, billing and dates here. Only Growth Goaled staff see this.</p>
-          </div>
-          <ContractsPanel
+      <div className="grid lg:grid-cols-2 gap-8">
+        <section aria-label="Current situation" className="space-y-4">
+          <SummaryEditor
             companyId={company.id}
-            contracts={contracts.map((c) => ({
-              id: c.id,
-              title: c.title,
-              status: c.status,
-              cycleId: c.billingCycle,
-              cycle: BILLING_CYCLES.find((b) => b.id === c.billingCycle)!.label,
-              amount: c.amountCents === null ? null : formatPrice(c.amountCents),
-              amountRaw: c.amountCents === null ? "" : String(c.amountCents / 100),
-              keyTerms: c.keyTerms,
-              readStatus: (c.readStatus as "reading" | "done" | "failed" | null) ?? null,
-              readError: c.readError,
-              start: c.startDate,
-              end: c.endDate,
-              next: c.nextBillingDate,
-              overdue: Boolean(c.status === "active" && c.nextBillingDate && c.nextBillingDate < todayIso),
-              filename: c.filename,
-              notes: c.notes,
-            }))}
-            create={createContractAction.bind(null, company.id)}
-            uploaded={uploadContractAction.bind(null, company.id)}
-            edit={updateContractDetailsAction.bind(null, company.id)}
-            reread={rereadContractAction.bind(null, company.id)}
-            update={updateContractAction.bind(null, company.id)}
-            remove={removeContractAction.bind(null, company.id)}
+            summary={company.advisorSummary}
+            meta={company.advisorSummaryAt ? `${summaryBy ?? "Advisor"} · ${company.advisorSummaryAt.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : null}
+            save={updateSummary}
           />
-        </section>
-      )}
-
-      {!company.isSample && (
-        <section id="business-updates" aria-label="Business updates" className="rounded-xl border p-5 space-y-3 scroll-mt-6" style={card}>
-          <div className="flex items-start justify-between gap-4 flex-wrap">
-            <div>
-              <h2 className="text-lg font-semibold" style={{ color: "var(--foreground)" }}>Business updates</h2>
-              <p className="text-sm" style={{ color: "var(--muted-foreground)" }}>What {company.name} sees under Business metrics on Performance. Remove an update that&apos;s wrong; the one before it shows again.</p>
-            </div>
-            {biz.updates.length > 1 && (
-              <form action={clearBusinessUpdateAction.bind(null, company.id, "all")}>
-                <button type="submit" className="btn btn-secondary text-sm">Clear all</button>
-              </form>
+          <div>
+            <H2>What the founder needs help with</H2>
+            {w.founderFocus.length ? (
+              <ul className="space-y-2">
+                {w.founderFocus.slice(0, 4).map(({ item: l, source }) => (
+                  <li key={l.id} className="flex gap-3 items-baseline text-sm">
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0" style={{ background: l.kind === "challenge" || l.kind === "risk" ? "var(--amber-muted)" : "var(--green-muted)", color: l.kind === "challenge" || l.kind === "risk" ? "#92400E" : "var(--green)" }}>
+                      {KIND_LABEL[l.kind]}
+                    </span>
+                    <span className="flex-1" style={fg}>
+                      {l.text}{" "}
+                      <Link href={source.href} className="text-xs" style={muted}>
+                        · {source.title}
+                      </Link>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm" style={muted}>Goals, priorities and challenges appear here from each conversation&apos;s brief.</p>
             )}
           </div>
-          {biz.updates.length ? (
-            <ul aria-label="Business updates" className="divide-y text-sm" style={{ borderColor: "var(--border)" }}>
-              {biz.updates.map((u) => (
-                <li key={u.key} className="py-2.5 flex items-center gap-4 flex-wrap" style={{ borderColor: "var(--border)" }}>
-                  {isAdmin ? (
-                    <form action={setBusinessUpdateDateAction.bind(null, company.id, u.key)} className="flex items-center gap-1 shrink-0">
-                      <input type="date" name="day" required defaultValue={u.at.toISOString().slice(0, 10)} max={todayIso} aria-label={`Date entered for the update from ${day(u.at)}`} className="field text-sm py-1" />
-                      <button type="submit" className="link text-sm" aria-label={`Save the date for the update from ${day(u.at)}`}>Save</button>
-                    </form>
-                  ) : (
-                    <span className="font-semibold w-28 shrink-0" style={{ color: "var(--foreground)" }}>{day(u.at)}</span>
-                  )}
-                  <span className="flex-1 min-w-[10rem]" style={{ color: "var(--muted-foreground)" }}>{u.source}</span>
-                  <span className="flex gap-3 flex-wrap" style={{ color: "var(--foreground)" }}>
-                    {bizKeys.filter((k) => u.values[k]).map((k) => <span key={k}>{BUSINESS_METRICS[k].label}: <span className="font-mono">{formatMetric(u.values[k]!.metric as MetricKey, u.values[k]!.value)}</span></span>)}
-                  </span>
-                  <form action={clearBusinessUpdateAction.bind(null, company.id, u.key)}>
-                    <button type="submit" className="text-sm font-medium" style={{ color: "var(--red)" }} aria-label={`Remove the update from ${day(u.at)}`}>Remove</button>
-                  </form>
+        </section>
+
+        <section aria-label="Recent intelligence">
+          <H2 href={`${base}/rally`} more="Rally">Recent intelligence</H2>
+          {since && (newValues > 0 || closed > 0) && (
+            <p className="text-sm mb-3" style={muted}>
+              Since {day(since)}: {[newValues ? `${newValues} new figure${newValues === 1 ? "" : "s"} on file` : null, closed ? `${closed} action${closed === 1 ? "" : "s"} completed` : null].filter(Boolean).join(", ")}.
+            </p>
+          )}
+          {w.briefs.length ? (
+            <ul className="divide-y" style={{ borderColor: "var(--border)" }}>
+              {w.briefs.slice(0, 3).map((b) => (
+                <li key={b.id} className="py-3 space-y-1" style={{ borderColor: "var(--border)" }}>
+                  <div className="flex items-baseline gap-2 flex-wrap">
+                    <Link href={b.href} className="font-semibold link text-sm">{b.title}</Link>
+                    <span className="text-xs" style={muted}>{b.kind === "call" ? "Call" : "Rally"} · {day(b.at)}</span>
+                    {openCount(b.content) > 0 && <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full" style={{ background: "var(--amber-muted)", color: "#92400E" }}>{openCount(b.content)} to review</span>}
+                  </div>
+                  <p className="text-sm" style={b.content ? fg : muted}>{b.content?.summary ?? (b.status === "generating" ? "Writing the brief…" : b.error ?? "No brief yet.")}</p>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-sm" style={{ color: "var(--muted-foreground)" }}>No updates yet.</p>
+            <p className="text-sm" style={muted}>
+              Nothing yet. <Link href={`${base}/rally`} className="link">Start a conversation or upload a call</Link>.
+            </p>
           )}
         </section>
-      )}
+      </div>
 
-      {!company.isSample && (
-        <section id="people" aria-label="People" className="rounded-xl border p-5 space-y-3 scroll-mt-6" style={card}>
-          <div>
-            <h2 className="text-lg font-semibold" style={{ color: "var(--foreground)" }}>People</h2>
-            <p className="text-sm" style={{ color: "var(--muted-foreground)" }}>Who at {company.name} has access. Invite a co-founder or teammate; they join as a member and see everything the company has.</p>
-          </div>
-          <TeamPanel
-            members={people.members.map((m) => ({ ...m, since: m.since.toISOString() }))}
-            invites={people.invites}
-            meId={null}
-            canRemove
-            invite={inviteCompanyMemberAction.bind(null, company.id)}
-            cancel={cancelCompanyInviteAction.bind(null, company.id)}
-            remove={removeCompanyMemberAction.bind(null, company.id)}
-          />
-        </section>
-      )}
-
-      <section id="whats-next" aria-label="Conversations" className="rounded-xl border p-5 space-y-3 scroll-mt-6" style={card}>
-        <div>
-          <h2 className="text-lg font-semibold" style={{ color: "var(--foreground)" }}>Conversations with their CRO-Brains</h2>
-          <p className="text-sm" style={{ color: "var(--muted-foreground)" }}>The questions {company.name} has asked, newest first. Open one to read it and add a note: the AI CRO follows your direction and the founder is emailed.</p>
-        </div>
-        {questions.length ? (
-          <ul aria-label="Questions asked" className="divide-y text-sm" style={{ borderColor: "var(--border)" }}>
-            {questions.map((q) => {
-              const plan = plansByConversation.get(q.id);
-              return (
-                <li key={q.id} className="py-2.5 flex items-center gap-4 flex-wrap" style={{ borderColor: "var(--border)" }}>
-                  <Link href={`${base}/conversations/${q.id}`} className="flex-1 min-w-[12rem] font-medium link">{q.title}</Link>
-                  <span style={{ color: "var(--muted-foreground)" }}>{day(q.updatedAt)}</span>
-                  {plan ? <Link href={`/advisor/plans/${plan}`} className="link">Open the action plan →</Link> : <span style={{ color: "var(--muted-foreground)" }}>No plan</span>}
-                </li>
-              );
-            })}
+      <section aria-label="Opportunities">
+        <H2 href={`${base}/plan`} more="Growth Plan">Opportunities</H2>
+        {w.opportunities.length ? (
+          <ul className="grid md:grid-cols-3 gap-4">
+            {w.opportunities.slice(0, 3).map(({ item: o, briefId, source }) => (
+              <li key={o.id} className="rounded-xl border p-4 space-y-2" style={{ background: "var(--card)", borderColor: "var(--border)" }}>
+                <div className="text-[11px] font-semibold" style={{ color: "var(--blue)" }}>{HELP_LABEL[o.help]}</div>
+                <div className="font-semibold text-sm" style={fg}>{o.title}</div>
+                <p className="text-sm" style={muted}>{o.detail}</p>
+                <p className="text-xs" style={muted}>
+                  From <Link href={source.href} className="link">{source.title}</Link>
+                </p>
+                <AddToPlan action={createPlanItemAction.bind(null, company.id, { briefId, section: "opportunities", itemId: o.id })} title={o.title} owner={choices.advisorName} dueOn={addDays(now, 14)} projects={choices.projects} newProjectName={o.title.slice(0, 120)} owners={choices.owners} />
+              </li>
+            ))}
           </ul>
         ) : (
-          <p className="text-sm" style={{ color: "var(--muted-foreground)" }}>No questions yet.</p>
+          <p className="text-sm" style={muted}>No open opportunities.</p>
         )}
+      </section>
+
+      <section aria-label="Next actions" className="grid lg:grid-cols-2 gap-8">
+        <div>
+          <H2>Needs your review</H2>
+          {review.length ? (
+            <ul className="space-y-2 text-sm">
+              {review.map((r) => (
+                <li key={r.text}>
+                  <Link href={r.href} className="link">{r.text}</Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm" style={muted}>Nothing waiting.</p>
+          )}
+        </div>
+        <div>
+          <H2 href={`${base}/plan`} more="Growth Plan">Your next actions</H2>
+          {myActions.length || w.nextSteps.length ? (
+            <ul className="space-y-2 text-sm">
+              {myActions.map((c) => {
+                const late = isOverdue(c, now);
+                return (
+                  <li key={c.id} className="flex gap-3 items-baseline">
+                    <span className="w-16 shrink-0" style={{ color: late ? "var(--red)" : "var(--muted-foreground)", fontWeight: late ? 600 : 400 }}>{c.dueOn ? dayLabel(c.dueOn) : "—"}</span>
+                    <span className="flex-1" style={fg}>{c.title}</span>
+                    <span style={muted}>{c.owner}</span>
+                  </li>
+                );
+              })}
+              {w.nextSteps
+                .filter((s) => s.item.owner === "advisor")
+                .slice(0, Math.max(0, 5 - myActions.length))
+                .map(({ item: s, source }) => (
+                  <li key={s.id} className="flex gap-3 items-baseline">
+                    <span className="w-16 shrink-0 text-xs" style={muted}>Suggested</span>
+                    <span className="flex-1" style={fg}>{s.text}</span>
+                    <Link href={source.href} className="text-xs link">Brief</Link>
+                  </li>
+                ))}
+            </ul>
+          ) : (
+            <p className="text-sm" style={muted}>No open actions. Add one from a brief or the Growth Plan.</p>
+          )}
+        </div>
       </section>
     </div>
   );

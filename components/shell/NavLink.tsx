@@ -9,15 +9,17 @@ export function NavLink({
   href,
   match = href,
   exact = false,
+  also = [],
   children,
 }: {
   href: string;
   match?: string;
   exact?: boolean;
+  also?: string[];
   children: (active: boolean) => ReactNode;
 }) {
   const pathname = usePathname();
-  const active = pathname === match || (exact ? false : pathname.startsWith(`${match}/`));
+  const active = pathname === match || (exact ? false : pathname.startsWith(`${match}/`)) || also.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   return (
     <Link
       href={href}
