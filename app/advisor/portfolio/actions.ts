@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth/session";
 import { createInvite, inviteInput, resendInvite, revokeInvite, type InviteResult } from "@/lib/data/invites";
+import { deleteCompany, type DeleteCompanyResult } from "@/lib/data/delete-company";
 
 export type InviteFormState = { result?: InviteResult; email?: string };
 
@@ -31,4 +32,13 @@ export async function revokeInviteAction(formData: FormData): Promise<void> {
   const { inviteId } = idInput.parse({ inviteId: formData.get("inviteId") });
   await revokeInvite(user, inviteId);
   revalidatePath("/advisor", "layout");
+}
+
+export async function deleteCompanyAction(companyId: string, confirmName: string): Promise<DeleteCompanyResult> {
+  const user = await requireRole(["advisor", "admin"]);
+  const id = z.uuid().safeParse(companyId);
+  if (!id.success || typeof confirmName !== "string") return { ok: false, error: "That company wasn't found." };
+  const result = await deleteCompany(user, id.data, confirmName);
+  if (result.ok) revalidatePath("/advisor", "layout");
+  return result;
 }
