@@ -76,6 +76,7 @@ export type EventName =
   | "profile_updated_from_document"
   | "plan_assignments_sent"
   | "user_deleted"
+  | "company_deleted"
   | "data_request_answered"
   | "business_update_added"
   | "invite_accepted"

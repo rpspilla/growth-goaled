@@ -5,7 +5,8 @@ import { listManagedCompanies } from "@/lib/data/companies";
 import { portfolioCounts, portfolioRows } from "@/lib/data/portfolio";
 import { formatMetric } from "@/lib/metrics";
 import { listOpenInvites } from "@/lib/data/invites";
-import { revokeInviteAction } from "./actions";
+import { deleteCompanyAction, revokeInviteAction } from "./actions";
+import { DeleteCompany } from "@/components/advisor/DeleteCompany";
 import { InviteFounderForm, ResendInviteButton } from "./InviteForms";
 import { CompanyLogo } from "@/components/brand/CompanyLogo";
 
@@ -49,7 +50,8 @@ export default async function PortfolioPage() {
 
       <div className="rounded-xl border overflow-x-auto" style={card}>
         <div className="min-w-[960px]">
-        <div className="grid grid-cols-12 px-5 py-3 border-b label" style={{ borderColor: "var(--border)", background: "var(--muted)", color: "var(--muted-foreground)" }}>
+        <div className="flex items-center border-b label" style={{ borderColor: "var(--border)", background: "var(--muted)", color: "var(--muted-foreground)" }}>
+        <div className="flex-1 grid grid-cols-12 px-5 py-3">
           <div className="col-span-2">Company</div>
           <div className="col-span-1">Stage</div>
           <div className="col-span-1">ARR</div>
@@ -60,13 +62,16 @@ export default async function PortfolioPage() {
           <div className="col-span-1">Questions</div>
           <div className="col-span-2">Action Plan Progress</div>
         </div>
+        <div className="w-12 shrink-0" aria-hidden />
+        </div>
         {rows.length === 0 && (
           <div className="px-5 py-6 text-sm" style={{ color: "var(--muted-foreground)" }}>No companies yet. Invite a founder or claim one from the Unassigned queue.</div>
         )}
         {rows.map((r) => {
           const h = r.health ? HEALTH[r.health] : null;
           return (
-            <Link key={r.id} href={`/advisor/companies/${r.id}`} className="grid grid-cols-12 items-center px-5 py-4 border-b hover:opacity-80" style={{ borderColor: "var(--border)" }}>
+            <div key={r.id} className="flex items-center border-b" style={{ borderColor: "var(--border)" }}>
+            <Link href={`/advisor/companies/${r.id}`} className="flex-1 min-w-0 grid grid-cols-12 items-center px-5 py-4 hover:opacity-80">
               <div className="col-span-2 flex items-center gap-3 min-w-0">
                 <CompanyLogo name={r.name} src={r.logoUrl} size={32} />
                 <div className="min-w-0">
@@ -110,6 +115,10 @@ export default async function PortfolioPage() {
                 )}
               </div>
             </Link>
+            <div className="w-12 shrink-0 flex justify-center">
+              {!r.isSample && <DeleteCompany name={r.name} remove={deleteCompanyAction.bind(null, r.id)} />}
+            </div>
+            </div>
           );
         })}
         </div>
