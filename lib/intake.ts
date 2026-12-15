@@ -66,6 +66,7 @@ export const FOUNDING_YEARS = [...Array.from({ length: THIS_YEAR - 1990 + 1 }, (
  * The company's own vertical (its customers' industry is asked separately, on the ICP section).
  * "B2B SaaS" was an option until Nov 2026: it's a business model, not a vertical, so it's no
  * longer offered, but answers already given stay valid.
+ * "Restaurants & hospitality" and "Sports tech" added Dec 15, 2026.
  */
 export const VERTICALS = [
   "AI / Automation",
@@ -80,6 +81,8 @@ export const VERTICALS = [
   "Marketing & sales tech",
   "Security",
   "Professional services",
+  "Restaurants & hospitality",
+  "Sports tech",
   "Other",
 ] as const;
 
