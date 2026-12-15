@@ -7,6 +7,8 @@ import { HELP_LABEL, KIND_LABEL, openCount } from "@/lib/briefs";
 import { isOverdue } from "@/lib/commitments";
 import { claimRecentBriefs, writeBrief } from "@/lib/data/briefs";
 import { userName } from "@/lib/data/portfolio";
+import { companyContacts } from "@/lib/data/contacts";
+import { CompanyContacts } from "@/components/advisor/CompanyContacts";
 import { primarySlots } from "@/lib/data/primary-metrics";
 import { today } from "@/lib/data/projects";
 import { nextAction, planChoices, workspace } from "@/lib/data/workspace";
@@ -47,7 +49,7 @@ export default async function CompanyOverviewPage({ params }: { params: Promise<
   const { user, company } = await companyContext((await params).id);
   const claimed = await claimRecentBriefs(company);
   if (claimed.length) after(() => Promise.all(claimed.map((id) => writeBrief(id))));
-  const [slots, w, choices, summaryBy] = await Promise.all([primarySlots(company), workspace(company, user), planChoices(company, user), userName(company.advisorSummaryBy)]);
+  const [slots, w, choices, summaryBy, contacts] = await Promise.all([primarySlots(company), workspace(company, user), planChoices(company, user), userName(company.advisorSummaryBy), companyContacts(company.id)]);
   const base = `/advisor/companies/${company.id}`;
   const now = today();
   const toReview = slots.reduce((n, s) => n + s.toReview.length, 0);
@@ -83,6 +85,7 @@ export default async function CompanyOverviewPage({ params }: { params: Promise<
           {w.lastInteraction ? `Last interaction ${day(w.lastInteraction)}` : "No interactions yet"}
           {company.industry ? ` · ${company.industry}` : ""}
         </p>
+        <CompanyContacts contacts={contacts} teamHref={`${base}/info`} />
         <div className="rounded-xl px-5 py-4 flex items-center gap-4 flex-wrap" style={{ background: "var(--navy)", color: "#fff" }} role="note" aria-label="Next action">
           <div className="flex-1 min-w-[14rem]">
             <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "#8FA3B8" }}>Next</div>
