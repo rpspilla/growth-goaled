@@ -105,6 +105,8 @@ const VERTICAL_WORDS: [RegExp, (typeof VERTICALS)[number]][] = [
   [/marketing|martech|sales ?tech|sales tools?|\bcrm\b|advertis|revops|go-to-market|gtm/, "Marketing & sales tech"],
   [/secur|cyber|identity|compliance|privacy|fraud/, "Security"],
   [/professional services|consult|agency|legal ?tech|law firm|services firm/, "Professional services"],
+  [/restaurant|hospitality|hotel|food ?service|\bcafe|\bbars?\b|catering|\bqsr\b/, "Restaurants & hospitality"],
+  [/\bsports?\b|sports ?tech|athlet|fitness|esports/, "Sports tech"],
 ];
 
 /** "we sell to banks" → Fintech; anything unrecognised is kept as their own words under Other. */

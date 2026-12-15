@@ -63,3 +63,13 @@ describe("typed sign-up answers", () => {
     expect(interpretAnswer(step("vertical"), "pet care")).toEqual({ ok: true, values: { vertical: "Other", verticalOther: "pet care" } });
   });
 });
+
+describe("vertical: restaurants and sports", () => {
+  it("maps restaurant and sports answers to the new verticals", async () => {
+    const { vertical } = await import("@/lib/guest/understand");
+    expect(vertical("we sell to independent restaurants")).toEqual({ vertical: "Restaurants & hospitality" });
+    expect(vertical("Sports tech")).toEqual({ vertical: "Sports tech" });
+    expect(vertical("3D analytics for pro sports teams")).toEqual({ vertical: "Sports tech" });
+    expect(vertical("software that supports clinics")).toEqual({ vertical: "HealthTech" });
+  });
+});
