@@ -124,7 +124,7 @@ export function growthSnapshot(input: SnapshotInput, now = new Date()): Snapshot
       const round = useCase.id === "series_a_ready" ? "Series A" : "Series B";
       if (useCase.id === "series_a_ready" && (stage === "Series A" || stage === "Series B+"))
         fit = { good: false, note: `You've told us you're at ${stage}, so the Series B readiness assessment is likely the better fit.`, suggested: "series_b_ready" };
-      if (useCase.id === "series_b_ready" && (stage === "Pre-seed" || stage === "Seed"))
+      if (useCase.id === "series_b_ready" && (stage === "Angel" || stage === "Pre-seed" || stage === "Seed"))
         fit = { good: false, note: `You've told us you're at ${stage}, so the Series A readiness assessment is likely the better fit.`, suggested: "series_a_ready" };
       growthSignal();
       retention();

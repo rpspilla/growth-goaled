@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatEquity, isEngagementType, isPortfolioField, parseAmount, parseEquity, parseGrowth, parseText } from "@/lib/portfolio-fields";
+import { STAGE_OPTIONS, formatEquity, isEngagementType, portfolioTotals, retainerAmount, stageLabel, isPortfolioField, parseAmount, parseEquity, parseGrowth, parseText } from "@/lib/portfolio-fields";
 
 describe("portfolio inline fields", () => {
   it("reads amounts with suffixes and symbols", () => {
@@ -43,7 +43,41 @@ describe("portfolio inline fields", () => {
   it("knows its fields and engagement types", () => {
     expect(isPortfolioField("equity")).toBe(true);
     expect(isPortfolioField("health")).toBe(false);
-    expect(isEngagementType("fractional")).toBe(true);
-    expect(isEngagementType("Fractional")).toBe(false);
+    expect(isEngagementType("active")).toBe(true);
+    expect(isEngagementType("inactive")).toBe(true);
+    expect(isEngagementType("Active")).toBe(false);
+    expect(isEngagementType("fractional")).toBe(false);
+  });
+
+  it("lists stages in order and labels Pre-seed as Pre-Seed", () => {
+    expect(STAGE_OPTIONS.map((o) => o.label)).toEqual(["Bootstrapped", "Angel", "Pre-Seed", "Seed", "Series A", "Series B+"]);
+    expect(stageLabel("Pre-seed")).toBe("Pre-Seed");
+    expect(stageLabel("Series B")).toBe("Series B");
+    expect(stageLabel(null)).toBeNull();
+  });
+
+  it("reads a monthly retainer as dollars for sorting, when it is one", () => {
+    expect(retainerAmount("$5,000")).toBe(5000);
+    expect(retainerAmount("$3k/mo")).toBe(3000);
+    expect(retainerAmount("7.5K per month")).toBe(7500);
+    expect(retainerAmount("$3k + equity")).toBeNull();
+    expect(retainerAmount(null)).toBeNull();
+  });
+
+  it("totals active companies, revenue, capital and equity", () => {
+    const row = (o: Partial<Parameters<typeof portfolioTotals>[0][number]>) => ({ isSample: false, engagementType: null, arr: null, funding: null, equity: { value: null, unit: null }, ...o });
+    const t = portfolioTotals([
+      row({ engagementType: "active", arr: 2_000_000, funding: 5_000_000, equity: { value: 100_000, unit: "shares" } }),
+      row({ arr: 1_500_000, equity: { value: 50_000, unit: "shares" } }),
+      row({ engagementType: "active", funding: 1_000_000, equity: { value: 2.5, unit: "percent" } }),
+      row({ engagementType: "inactive", arr: 9_000_000, funding: 9_000_000, equity: { value: 1_000_000, unit: "shares" } }),
+      row({ isSample: true, arr: 4_200_000 }),
+    ]);
+    expect(t).toEqual({
+      active: 3,
+      revenue: { total: 3_500_000, counted: 2 },
+      capital: { total: 6_000_000, counted: 2 },
+      equity: { shares: 150_000, shareHoldings: 2, percentHoldings: 1 },
+    });
   });
 });

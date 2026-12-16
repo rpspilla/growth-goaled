@@ -15,7 +15,7 @@ const SOURCE = "Portfolio overview (entered by the advisor)";
  * Saves one inline edit from the portfolio overview. Callers check the advisor manages the company.
  * - Stage and Total Capital Raised go through the intake, so the profile and company row stay one source.
  * - ARR and YoY growth are recorded as new confirmed values; the earlier value stays in history.
- * - Engagement type, equity, GP contact and next step are advisor-only fields on the company row.
+ * - Engagement (Active / Inactive), equity, monthly retainer, GP contact and next step are advisor-only fields on the company row.
  */
 export async function savePortfolioField(user: User, company: Company, field: PortfolioField, raw: string): Promise<FieldResult> {
   const text = raw.trim();
@@ -46,7 +46,7 @@ export async function savePortfolioField(user: User, company: Company, field: Po
       return r.ok ? { ok: true } : r;
     }
     case "engagementType": {
-      if (text && !isEngagementType(text)) return { ok: false, error: "Choose Advisory, Fractional or Project." };
+      if (text && !isEngagementType(text)) return { ok: false, error: "Choose Active or Inactive." };
       await update(company, { engagementType: text ? (text as Company["engagementType"]) : null });
       break;
     }
@@ -56,11 +56,12 @@ export async function savePortfolioField(user: User, company: Company, field: Po
       await update(company, { equityValue: e.value?.value ?? null, equityUnit: e.value?.unit ?? null });
       break;
     }
+    case "monthlyRetainer":
     case "gpContact":
     case "nextStep": {
-      const t = parseText(text, field === "gpContact" ? 200 : 500);
+      const t = parseText(text, field === "monthlyRetainer" ? 100 : field === "gpContact" ? 200 : 500);
       if (!t.ok) return t;
-      await update(company, field === "gpContact" ? { gpContact: t.value } : { nextStep: t.value });
+      await update(company, field === "monthlyRetainer" ? { monthlyRetainer: t.value } : field === "gpContact" ? { gpContact: t.value } : { nextStep: t.value });
       break;
     }
   }

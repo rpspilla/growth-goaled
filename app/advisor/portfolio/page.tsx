@@ -2,7 +2,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { requireRole } from "@/lib/auth/session";
 import Link from "next/link";
 import { listManagedCompanies } from "@/lib/data/companies";
-import { portfolioCounts, portfolioRows } from "@/lib/data/portfolio";
+import { portfolioRows } from "@/lib/data/portfolio";
 import { formatMetric } from "@/lib/metrics";
 import { listOpenInvites } from "@/lib/data/invites";
 import { deleteCompanyAction, revokeInviteAction } from "./actions";
@@ -10,21 +10,28 @@ import { DeleteCompany } from "@/components/advisor/DeleteCompany";
 import { InviteFounderForm, ResendInviteButton } from "./InviteForms";
 import { CompanyLogo } from "@/components/brand/CompanyLogo";
 import { EditableCell } from "./EditableCell";
-import { ENGAGEMENT_TYPES, STAGE_OPTIONS, formatEquity } from "@/lib/portfolio-fields";
+import { ENGAGEMENT_TYPES, STAGE_OPTIONS, formatEquity, portfolioTotals, retainerAmount, stageLabel } from "@/lib/portfolio-fields";
+import { PortfolioTable } from "./PortfolioTable";
 
 const date = (d: Date) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" }).format(d);
 
-// Company · Stage · ARR · YoY Growth · Total Capital Raised · Engagement Type · Equity · GP Contact · Next Step
-const stageOptions = (current: string | null) =>
-  [...STAGE_OPTIONS, ...(current && !(STAGE_OPTIONS as readonly string[]).includes(current) ? [current] : [])].map((v) => ({ value: v, label: v }));
+/** Sort position of a stage: the portfolio's order, then any other stage after them. */
+const stageRank = (v: string) => {
+  const i = STAGE_OPTIONS.findIndex((o) => o.value === v);
+  return i === -1 ? STAGE_OPTIONS.length : i;
+};
 
-const GRID = "190px minmax(90px, 0.8fr) 85px 85px minmax(100px, 0.9fr) minmax(100px, 0.9fr) minmax(115px, 1fr) minmax(120px, 1.1fr) minmax(170px, 1.8fr)";
+const stageOptions = (current: string | null) => [
+  ...STAGE_OPTIONS,
+  ...(current && !STAGE_OPTIONS.some((o) => o.value === current) ? [{ value: current, label: current }] : []),
+];
 
 export default async function PortfolioPage() {
   const user = await requireRole(["advisor", "admin"]);
   const [companies, invites] = await Promise.all([listManagedCompanies(user), listOpenInvites(user)]);
   const rows = await portfolioRows(companies);
-  const counts = portfolioCounts(rows);
+  const totals = portfolioTotals(rows);
+  const inactive = rows.filter((r) => !r.isSample && r.engagementType === "inactive").length;
   const card = { background: "var(--card)", borderColor: "var(--border)" };
   rows.sort((a, b) => b.attention.length - a.attention.length || a.name.localeCompare(b.name));
 
@@ -35,46 +42,64 @@ export default async function PortfolioPage() {
         subtitle={user.role === "admin" ? "Every company on Growth Goaled." : "Companies assigned to you."}
       />
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { label: "Active companies", value: counts.active, color: "var(--foreground)" },
-          { label: "Require attention", value: counts.attention, color: "var(--red)" },
-          { label: "Awaiting founder input", value: counts.awaitingFounder, color: "var(--amber)" },
-          { label: "In advisor review", value: counts.inReview, color: "var(--blue)" },
-          { label: "Complete", value: counts.complete, color: "var(--green)" },
-        ].map(({ label, value, color }) => (
-          <div key={label} className="rounded-xl border p-4" style={card}>
-            <div className="text-3xl font-semibold mb-0.5" style={{ color }}>{value}</div>
-            <div className="text-sm font-medium" style={{ color: "var(--muted-foreground)" }}>{label}</div>
-          </div>
+          {
+            label: "Total Active Companies",
+            value: String(totals.active),
+            note: inactive ? `${inactive} marked Inactive not counted` : "Every company not marked Inactive",
+          },
+          {
+            label: "Total Revenue",
+            value: formatMetric("arr", totals.revenue.total),
+            note: `ARR summed across ${totals.revenue.counted} of ${totals.active} active ${totals.active === 1 ? "company" : "companies"}`,
+          },
+          {
+            label: "Total Capital Raised",
+            value: formatMetric("arr", totals.capital.total),
+            note: `Across ${totals.capital.counted} of ${totals.active} active ${totals.active === 1 ? "company" : "companies"}`,
+          },
+          {
+            label: "Total Equity",
+            value: totals.equity.shareHoldings ? `${totals.equity.shares.toLocaleString("en-US")} shares` : totals.equity.percentHoldings ? "—" : "None yet",
+            note: [
+              totals.equity.shareHoldings ? `Shares in ${totals.equity.shareHoldings} ${totals.equity.shareHoldings === 1 ? "company" : "companies"}` : null,
+              totals.equity.percentHoldings ? `${totals.equity.shareHoldings ? "plus " : ""}a percent stake in ${totals.equity.percentHoldings} ${totals.equity.percentHoldings === 1 ? "company" : "companies"}` : null,
+            ].filter(Boolean).join(", ") || "Add equity in the table below",
+          },
+        ].map(({ label, value, note }) => (
+          <section key={label} aria-label={label} className="rounded-xl border p-4" style={card}>
+            <div className="text-sm font-medium mb-1" style={{ color: "var(--muted-foreground)" }}>{label}</div>
+            <div className="text-3xl font-semibold font-mono" style={{ color: "var(--foreground)" }}>{value}</div>
+            <div className="text-xs mt-1" style={{ color: "var(--muted-foreground)" }}>{note}</div>
+          </section>
         ))}
       </div>
 
       <div className="rounded-xl border overflow-x-auto" style={card}>
-        <div className="min-w-[1180px]">
-        <div className="flex items-center border-b label" style={{ borderColor: "var(--border)", background: "var(--muted)", color: "var(--muted-foreground)" }}>
-          <div role="group" aria-label="Portfolio columns" className="flex-1 grid gap-3 pr-4 py-3" style={{ gridTemplateColumns: GRID }}>
-            <div className="sticky left-0 z-10 pl-5 -my-3 py-3 flex items-center" style={{ background: "var(--muted)", boxShadow: "1px 0 0 var(--border)" }}>Company</div>
-            <div>Stage</div>
-            <div>ARR</div>
-            <div>YoY Growth</div>
-            <div>Total Capital Raised</div>
-            <div>Engagement Type</div>
-            <div>Equity</div>
-            <div>GP Contact</div>
-            <div>Next Step</div>
-          </div>
-          <div className="w-12 shrink-0" aria-hidden />
-        </div>
-        {rows.length === 0 && (
-          <div className="px-5 py-6 text-sm" style={{ color: "var(--muted-foreground)" }}>No companies yet. Invite a founder or claim one from the Unassigned queue.</div>
-        )}
-        {rows.map((r) => {
+        <PortfolioTable
+          empty={<div className="px-5 py-6 text-sm" style={{ color: "var(--muted-foreground)" }}>No companies yet. Invite a founder or claim one from the Unassigned queue.</div>}
+          rows={rows.map((r) => {
           const cell = { companyId: r.id, readOnly: r.isSample };
-          return (
-            <div key={r.id} role="group" aria-label={r.name} className="flex items-center border-b" style={{ borderColor: "var(--border)" }}>
-              <div className="flex-1 min-w-0 grid gap-3 items-center pr-4 py-3" style={{ gridTemplateColumns: GRID }}>
-                <Link href={`/advisor/companies/${r.id}`} className="sticky left-0 z-10 pl-5 -my-3 py-3 self-stretch flex items-center gap-3 min-w-0 hover:opacity-80" style={{ background: "var(--card)", boxShadow: "1px 0 0 var(--border)" }}>
+          return {
+            id: r.id,
+            sort: {
+              company: r.name,
+              stage: r.stage ? stageRank(r.stage) : null,
+              arr: r.arr,
+              growth: r.growth,
+              funding: r.funding,
+              engagement: r.engagementType ? ENGAGEMENT_TYPES[r.engagementType] : null,
+              // Percents sort before share counts; each by size.
+              equity: r.equity.value != null && r.equity.unit ? (r.equity.unit === "percent" ? r.equity.value : 1e6 + r.equity.value) : null,
+              retainer: retainerAmount(r.monthlyRetainer) ?? r.monthlyRetainer,
+              gp: r.gpContact,
+              next: r.nextStep,
+            },
+            node: (
+            <div role="group" aria-label={r.name} className="flex items-center border-b" style={{ borderColor: "var(--border)" }}>
+              <div className="flex-1 min-w-0 grid gap-3 items-center pr-4 py-3" style={{ gridTemplateColumns: "var(--pf-cols)" }}>
+                <Link href={`/advisor/companies/${r.id}`} title={r.name} className="sticky left-0 z-10 pl-5 -my-3 py-3 self-stretch flex items-center gap-3 min-w-0 hover:opacity-80" style={{ background: "var(--card)", boxShadow: "1px 0 0 var(--border)" }}>
                   <CompanyLogo name={r.name} src={r.logoUrl} size={32} />
                   <div className="min-w-0 text-sm font-semibold truncate" style={{ color: "var(--foreground)" }}>
                     {r.name}
@@ -82,12 +107,13 @@ export default async function PortfolioPage() {
                   </div>
                   {r.attention.length > 0 && <div className="w-2 h-2 rounded-full shrink-0" title={r.attention.join(", ")} style={{ background: "var(--red)" }} />}
                 </Link>
-                <EditableCell {...cell} field="stage" label="Stage" display={r.stage} raw={r.stage ?? ""} options={stageOptions(r.stage)} />
+                <EditableCell {...cell} field="stage" label="Stage" display={stageLabel(r.stage)} raw={r.stage ?? ""} options={stageOptions(r.stage)} />
                 <EditableCell {...cell} field="arr" label="ARR" mono display={r.arr != null ? formatMetric("arr", r.arr) : null} raw={r.arr != null ? String(r.arr) : ""} placeholder="e.g. 4.2M" />
                 <EditableCell {...cell} field="growth" label="YoY growth" mono display={r.growth != null ? formatMetric("arr_growth", r.growth) : null} raw={r.growth != null ? String(r.growth) : ""} placeholder="e.g. 72%" />
                 <EditableCell {...cell} field="funding" label="Total capital raised" mono display={r.funding != null ? formatMetric("arr", r.funding) : null} raw={r.funding != null ? String(r.funding) : ""} placeholder="e.g. 8.5M" />
                 <EditableCell {...cell} field="engagementType" label="Engagement type" display={r.engagementType ? ENGAGEMENT_TYPES[r.engagementType] : null} raw={r.engagementType ?? ""} options={Object.entries(ENGAGEMENT_TYPES).map(([value, label]) => ({ value, label }))} />
                 <EditableCell {...cell} field="equity" label="Equity" mono display={formatEquity(r.equity)} raw={r.equity.value != null && r.equity.unit ? (r.equity.unit === "percent" ? `${r.equity.value}%` : `${r.equity.value} shares`) : ""} placeholder="120,000 shares or 2.5%" />
+                <EditableCell {...cell} field="monthlyRetainer" label="Monthly retainer" display={r.monthlyRetainer} raw={r.monthlyRetainer ?? ""} placeholder="e.g. $5,000" />
                 <EditableCell {...cell} field="gpContact" label="GP contact" display={r.gpContact} raw={r.gpContact ?? ""} placeholder="Name" />
                 <EditableCell {...cell} field="nextStep" label="Next step" multiline display={r.nextStep} raw={r.nextStep ?? ""} placeholder="What happens next" />
               </div>
@@ -95,9 +121,10 @@ export default async function PortfolioPage() {
                 {!r.isSample && <DeleteCompany name={r.name} remove={deleteCompanyAction.bind(null, r.id)} />}
               </div>
             </div>
-          );
+            ),
+          };
         })}
-        </div>
+        />
       </div>
 
       <div className="grid lg:grid-cols-5 gap-6">

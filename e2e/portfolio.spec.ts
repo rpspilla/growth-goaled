@@ -8,6 +8,7 @@ test("advisor edits portfolio fields inline", async ({ browser }) => {
   await db.connect();
   const a = await db.query("insert into users (email, auth_user_id, role, name, onboarded_at) values ('pf-adv@e2e.test','e2e:pf-adv@e2e.test','advisor','Pia Advisor', now()) on conflict (auth_user_id) do update set role = 'advisor' returning id");
   await db.query("insert into companies (name, revenue_band, stage, advisor_id) values ('Portfolio Edit Co', '1m_3m', 'Seed', $1)", [a.rows[0].id]);
+  await db.query("insert into companies (name, revenue_band, stage, arr, advisor_id) values ('Alpha Sort Co', 'lt_1m', 'Series B+', 1000000, $1)", [a.rows[0].id]);
   await db.end();
 
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
@@ -16,7 +17,7 @@ test("advisor edits portfolio fields inline", async ({ browser }) => {
   await page.goto("/advisor/portfolio");
 
   const header = page.getByRole("group", { name: "Portfolio columns" });
-  for (const h of ["Company", "Stage", "ARR", "YoY Growth", "Total Capital Raised", "Engagement Type", "Equity", "GP Contact", "Next Step"]) await expect(header.getByText(h, { exact: true })).toBeVisible();
+  for (const h of ["Company", "Stage", "ARR", "YoY Growth", "Total Capital Raised", "Engagement Type", "Equity", "Monthly Retainer", "GP Contact", "Next Step"]) await expect(header.getByText(h, { exact: true })).toBeVisible();
   await expect(header.getByText("Health")).toHaveCount(0);
 
   const row = page.getByRole("group", { name: "Portfolio Edit Co", exact: true });
@@ -24,11 +25,16 @@ test("advisor edits portfolio fields inline", async ({ browser }) => {
 
   // A select saves as soon as an option is picked.
   await row.getByRole("button", { name: /^Edit Stage/ }).click();
+  await expect(row.getByLabel("Stage").locator("option")).toHaveText(["—", "Bootstrapped", "Angel", "Pre-Seed", "Seed", "Series A", "Series B+"]);
+  await row.getByLabel("Stage").selectOption("Angel");
+  await expect(row.getByRole("button", { name: "Edit Stage: Angel" })).toBeVisible();
+  await row.getByRole("button", { name: /^Edit Stage/ }).click();
   await row.getByLabel("Stage").selectOption("Series A");
   await expect(row.getByRole("button", { name: "Edit Stage: Series A" })).toBeVisible();
   await row.getByRole("button", { name: /^Edit Engagement type/ }).click();
-  await row.getByLabel("Engagement type").selectOption("fractional");
-  await expect(row.getByRole("button", { name: "Edit Engagement type: Fractional" })).toBeVisible();
+  await expect(row.getByLabel("Engagement type").locator("option")).toHaveText(["—", "Active", "Inactive"]);
+  await row.getByLabel("Engagement type").selectOption("active");
+  await expect(row.getByRole("button", { name: "Edit Engagement type: Active" })).toBeVisible();
 
   // Text saves on Enter; a bad value shows why and stays open.
   const text = async (label: string, value: string, shown: string) => {
@@ -49,6 +55,7 @@ test("advisor edits portfolio fields inline", async ({ browser }) => {
   await row.getByLabel("Equity").press("Enter");
   await expect(row.getByRole("button", { name: "Edit Equity: 2.5%" })).toBeVisible();
 
+  await text("Monthly retainer", "$5,000", "$5,000");
   await text("GP contact", "Dana Lee", "Dana Lee");
   await text("Next step", "Board deck review", "Board deck review");
 
@@ -58,8 +65,53 @@ test("advisor edits portfolio fields inline", async ({ browser }) => {
   await row.getByLabel("GP contact").press("Escape");
   await expect(row.getByRole("button", { name: "Edit GP contact: Dana Lee" })).toBeVisible();
 
+  // Columns widen by dragging their edge (or with the arrow keys), and the width is remembered.
+  const next = row.getByRole("button", { name: /^Edit Next step/ });
+  const before = (await next.boundingBox())!.width;
+  const edge = header.getByRole("separator", { name: "Resize Company column" });
+  const box = (await edge.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 150, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(edge).toHaveAttribute("aria-valuenow", /^3[2-5]\d$/);
+  const companyWidth = await edge.getAttribute("aria-valuenow");
+  await header.getByRole("separator", { name: "Resize Next Step column" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await expect(header.getByRole("separator", { name: "Resize Next Step column" })).toHaveAttribute("aria-valuenow", "260");
+  expect((await next.boundingBox())!.width).toBeGreaterThanOrEqual(before);
+
+  // Headers sort: ascending, descending, then back to the default order; remembered after a reload.
+  const order = async () => (await page.locator('div[role="group"][aria-label]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")))).filter((n) => n !== "Portfolio columns");
+  await header.getByRole("button", { name: /^Sort by ARR/ }).click();
+  await expect.poll(order).toEqual(["Alpha Sort Co", "Portfolio Edit Co"]);
+  await expect(header.getByRole("button", { name: "Sort by ARR, sorted ascending" })).toBeVisible();
+  await header.getByRole("button", { name: /^Sort by ARR/ }).click();
+  await expect.poll(order).toEqual(["Portfolio Edit Co", "Alpha Sort Co"]);
+  await header.getByRole("button", { name: /^Sort by Stage/ }).click();
+  await expect.poll(order).toEqual(["Portfolio Edit Co", "Alpha Sort Co"]); // Series A before Series B+
+  await header.getByRole("button", { name: /^Sort by Company/ }).click();
+  await expect.poll(order).toEqual(["Alpha Sort Co", "Portfolio Edit Co"]);
+
   await page.screenshot({ path: "test-results/portfolio-inline.png" });
   await page.reload();
-  for (const v of ["Series A", "$2.4M", "85%", "$6.5M", "Fractional", "2.5%", "Dana Lee", "Board deck review"]) await expect(row).toContainText(v);
+  await expect(header.getByRole("separator", { name: "Resize Company column" })).toHaveAttribute("aria-valuenow", companyWidth!);
+  await expect(header.getByRole("button", { name: "Sort by Company, sorted ascending" })).toBeVisible();
+  await expect.poll(order).toEqual(["Alpha Sort Co", "Portfolio Edit Co"]);
+  for (const v of ["Series A", "$2.4M", "85%", "$6.5M", "Active", "2.5%", "$5,000", "Dana Lee", "Board deck review"]) await expect(row).toContainText(v);
+
+  // The boxes total the active companies (both count: Alpha has no engagement set yet).
+  const stat = (label: string) => page.getByRole("region", { name: label });
+  await expect(stat("Total Active Companies")).toContainText("2");
+  await expect(stat("Total Revenue")).toContainText("$3.4M");
+  await expect(stat("Total Capital Raised")).toContainText("$6.5M");
+  await expect(stat("Total Equity")).toContainText("a percent stake in 1 company");
+  // Marking a company Inactive takes it out of the totals.
+  await row.getByRole("button", { name: /^Edit Engagement type/ }).click();
+  await row.getByLabel("Engagement type").selectOption("inactive");
+  await expect(stat("Total Active Companies")).toContainText("1");
+  await expect(stat("Total Revenue")).toContainText("$1M");
+  await expect(stat("Total Active Companies")).toContainText("1 marked Inactive not counted");
   await ctx.close();
 });
