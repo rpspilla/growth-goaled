@@ -1,17 +1,25 @@
-import { FUNDING_STAGES } from "@/lib/intake";
 
 /**
  * The portfolio overview's columns, left to right, and how an inline edit to each is read.
  * Pure: the server action (lib/data/portfolio-fields.ts) saves what these return.
  */
 
-export const PORTFOLIO_FIELDS = ["stage", "arr", "growth", "funding", "engagementType", "equity", "gpContact", "nextStep"] as const;
+export const PORTFOLIO_FIELDS = ["stage", "arr", "growth", "funding", "engagementType", "equity", "monthlyRetainer", "gpContact", "nextStep"] as const;
 export type PortfolioField = (typeof PORTFOLIO_FIELDS)[number];
 export const isPortfolioField = (v: unknown): v is PortfolioField => typeof v === "string" && (PORTFOLIO_FIELDS as readonly string[]).includes(v);
 
-export const STAGE_OPTIONS = FUNDING_STAGES;
+/** Stage choices on the portfolio, in order: stored value → label. "Pre-seed" is the value the rest of the app uses. */
+export const STAGE_OPTIONS = [
+  { value: "Bootstrapped", label: "Bootstrapped" },
+  { value: "Angel", label: "Angel" },
+  { value: "Pre-seed", label: "Pre-Seed" },
+  { value: "Seed", label: "Seed" },
+  { value: "Series A", label: "Series A" },
+  { value: "Series B+", label: "Series B+" },
+] as const;
+export const stageLabel = (v: string | null) => (v ? (STAGE_OPTIONS.find((o) => o.value === v)?.label ?? v) : null);
 
-export const ENGAGEMENT_TYPES = { advisory: "Advisory", fractional: "Fractional", project: "Project" } as const;
+export const ENGAGEMENT_TYPES = { active: "Active", inactive: "Inactive" } as const;
 export type EngagementType = keyof typeof ENGAGEMENT_TYPES;
 export const isEngagementType = (v: unknown): v is EngagementType => typeof v === "string" && v in ENGAGEMENT_TYPES;
 
@@ -67,4 +75,38 @@ export function parseText(raw: string, max: number): Parsed<string | null> {
   const t = raw.trim();
   if (t.length > max) return { ok: false, error: `Keep this under ${max} characters.` };
   return { ok: true, value: t || null };
+}
+
+/** A monthly retainer as written ("$5,000", "$3k/mo") read as a dollar amount, for sorting. Null when it isn't one. */
+export function retainerAmount(text: string | null): number | null {
+  if (!text) return null;
+  return parseAmount(text.replace(/\s*(\/\s*(mo|month)|per\s+month|a\s+month|monthly)\s*$/i, ""));
+}
+
+type TotalsRow = {
+  isSample: boolean;
+  engagementType: EngagementType | null;
+  arr: number | null;
+  funding: number | null;
+  equity: { value: number | null; unit: EquityUnit | null };
+};
+
+/**
+ * The portfolio's summary boxes. Active companies are every real company not marked Inactive (an
+ * engagement not yet set counts as active; the sample company never counts). Revenue and capital are
+ * summed over those with a figure. Equity held as shares is summed; stakes held as a percent are of
+ * different companies, so they're counted rather than added.
+ */
+export function portfolioTotals(rows: readonly TotalsRow[]) {
+  const active = rows.filter((r) => !r.isSample && r.engagementType !== "inactive");
+  const withArr = active.filter((r) => r.arr != null);
+  const withFunding = active.filter((r) => r.funding != null);
+  const shares = active.filter((r) => r.equity.unit === "shares" && r.equity.value != null);
+  const percents = active.filter((r) => r.equity.unit === "percent" && r.equity.value != null);
+  return {
+    active: active.length,
+    revenue: { total: withArr.reduce((a, r) => a + r.arr!, 0), counted: withArr.length },
+    capital: { total: withFunding.reduce((a, r) => a + r.funding!, 0), counted: withFunding.length },
+    equity: { shares: shares.reduce((a, r) => a + r.equity.value!, 0), shareHoldings: shares.length, percentHoldings: percents.length },
+  };
 }

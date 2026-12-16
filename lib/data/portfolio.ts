@@ -35,6 +35,7 @@ export type PortfolioRow = {
   /** Advisor-set portfolio fields (Dec 16, 2026). */
   engagementType: Company["engagementType"];
   equity: { value: number | null; unit: Company["equityUnit"] };
+  monthlyRetainer: string | null;
   gpContact: string | null;
   nextStep: string | null;
 };
@@ -155,6 +156,7 @@ export async function portfolioRows(companies: Company[], now = new Date()): Pro
       funding: c.funding,
       engagementType: c.engagementType,
       equity: { value: c.equityValue, unit: c.equityUnit },
+      monthlyRetainer: c.monthlyRetainer,
       gpContact: c.gpContact,
       nextStep: c.nextStep,
     };

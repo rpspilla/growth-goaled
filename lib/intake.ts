@@ -118,7 +118,7 @@ const BASE_SECTIONS: IntakeSection[] = [
         options: FOUNDING_YEARS,
         help: "The year the company was started. We compare you with companies founded around the same time.",
       },
-      { id: "stage", label: "Funding stage", kind: "select", required: true, options: FUNDING_STAGES, column: "stage" },
+      { id: "stage", label: "Funding stage", kind: "select", required: true, options: FUNDING_STAGES, legacyOptions: ["Angel"], column: "stage" },
       { id: "arr", label: "ARR ($)", kind: "currency", required: true, placeholder: "4,200,000", metric: "arr", column: "arr" },
       { id: "growth", label: "YoY Growth (%)", kind: "percent", required: true, placeholder: "72", metric: "arr_growth", column: "growthPct" },
       { id: "funding", label: "Total Funding ($)", kind: "currency", required: false, placeholder: "8,500,000", column: "funding", help: "All the equity and convertible money you've raised to date (SAFEs, notes and priced rounds), not loans." },
