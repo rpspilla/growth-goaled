@@ -43,8 +43,9 @@ describe("portfolio inline edits", () => {
     expect(await save("arr", "2.4M")).toEqual({ ok: true });
     expect(await save("growth", "85%")).toEqual({ ok: true });
     expect(await save("funding", "$6.5M")).toEqual({ ok: true });
-    expect(await save("engagementType", "fractional")).toEqual({ ok: true });
+    expect(await save("engagementType", "active")).toEqual({ ok: true });
     expect(await save("equity", "1.5%")).toEqual({ ok: true });
+    expect(await save("monthlyRetainer", "$5,000")).toEqual({ ok: true });
     expect(await save("gpContact", "Dana Lee")).toEqual({ ok: true });
     expect(await save("nextStep", "Board deck review on Jan 8")).toEqual({ ok: true });
 
@@ -54,8 +55,9 @@ describe("portfolio inline edits", () => {
       arr: 2_400_000,
       growth: 85,
       funding: 6_500_000,
-      engagementType: "fractional",
+      engagementType: "active",
       equity: { value: 1.5, unit: "percent" },
+      monthlyRetainer: "$5,000",
       gpContact: "Dana Lee",
       nextStep: "Board deck review on Jan 8",
     });
@@ -84,9 +86,16 @@ describe("portfolio inline edits", () => {
     expect(await fresh()).toMatchObject({ equityValue: null, equityUnit: null, gpContact: null });
   });
 
+  it("accepts every portfolio stage, including Angel, and marks a company Inactive", async () => {
+    for (const stage of ["Bootstrapped", "Angel", "Pre-seed", "Seed", "Series A", "Series B+"]) expect(await save("stage", stage)).toEqual({ ok: true });
+    expect(await save("engagementType", "inactive")).toEqual({ ok: true });
+    expect(await fresh()).toMatchObject({ stage: "Series B+", engagementType: "inactive" });
+  });
+
   it("rejects bad input without saving", async () => {
     expect(await save("stage", "Series Z")).toMatchObject({ ok: false });
-    expect(await save("engagementType", "consulting")).toMatchObject({ ok: false });
+    expect(await save("engagementType", "fractional")).toMatchObject({ ok: false });
+    expect(await save("monthlyRetainer", "x".repeat(101))).toMatchObject({ ok: false });
     expect(await save("equity", "250%")).toMatchObject({ ok: false });
     expect(await save("arr", "")).toMatchObject({ ok: false });
     expect(await save("funding", "a lot")).toMatchObject({ ok: false });

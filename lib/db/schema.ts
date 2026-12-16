@@ -47,8 +47,8 @@ export const companyPhase = pgEnum("company_phase", [
 ]);
 export const revenueBand = pgEnum("revenue_band", ["lt_1m", "1m_3m", "3m_10m", "10m_20m", "20m_50m"]);
 export const companyHealth = pgEnum("company_health", ["good", "watch", "critical"]);
-/** How Growth Goaled works with a company (portfolio table, set by the advisor). */
-export const engagementType = pgEnum("engagement_type", ["advisory", "fractional", "project"]);
+/** Whether Growth Goaled is actively engaged with a company (portfolio table, set by the advisor). */
+export const engagementType = pgEnum("engagement_type", ["active", "inactive"]);
 /** Whether a company's equity grant to Growth Goaled is recorded as a share count or a percent. */
 export const equityUnit = pgEnum("equity_unit", ["shares", "percent"]);
 export const memberRole = pgEnum("member_role", ["owner", "member"]);
@@ -171,6 +171,8 @@ export const companies = pgTable(
     // Equity Growth Goaled received: a number of shares or a percent, per equityUnit
     equityValue: numeric("equity_value", { mode: "number" }),
     equityUnit: equityUnit("equity_unit"),
+    // What the company pays Growth Goaled each month, as the advisor writes it ("$5,000", "$3k + equity")
+    monthlyRetainer: text("monthly_retainer"),
     gpContact: text("gp_contact"),
     nextStep: text("next_step"),
     // Who the company's founders talk to by default: a CRO's AI, or null for the Rally Collective
