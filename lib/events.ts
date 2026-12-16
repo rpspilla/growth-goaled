@@ -7,6 +7,7 @@ export type EventName =
   | "brief_written"
   | "brief_item_updated"
   | "metric_update_confirmed"
+  | "portfolio_field_edited"
   | "metric_update_dismissed"
   | "growth_plan_item_created"
   | "guest_chat_started"

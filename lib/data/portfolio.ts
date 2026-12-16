@@ -30,6 +30,13 @@ export type PortfolioRow = {
   engagement: { type: string; name: string | null } | null;
   /** Actions in that plan: how many are done of all of them (null: no plan with actions). */
   planProgress: { done: number; total: number } | null;
+  /** Total capital raised to date (the profile's Total Funding). */
+  funding: number | null;
+  /** Advisor-set portfolio fields (Dec 16, 2026). */
+  engagementType: Company["engagementType"];
+  equity: { value: number | null; unit: Company["equityUnit"] };
+  gpContact: string | null;
+  nextStep: string | null;
 };
 
 /** Latest accepted value per metric for each company. */
@@ -145,6 +152,11 @@ export async function portfolioRows(companies: Company[], now = new Date()): Pro
       attention,
       engagement,
       planProgress,
+      funding: c.funding,
+      engagementType: c.engagementType,
+      equity: { value: c.equityValue, unit: c.equityUnit },
+      gpContact: c.gpContact,
+      nextStep: c.nextStep,
     };
   });
 }

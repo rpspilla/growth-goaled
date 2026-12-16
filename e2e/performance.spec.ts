@@ -68,14 +68,9 @@ test("advisor names the plan and asks for data; the founder sees progress and da
   // Test mode sends no email: the advisor is told so.
   await expect(ask.getByRole("status")).toContainText("email didn't go out");
   await expect(ask.getByRole("list", { name: "Data requests" })).toContainText("Waiting");
-  // The portfolio shows the engagement from the plan, and no plan progress until there are actions.
+  // The portfolio lists the company (its columns are covered in portfolio.spec).
   await adv.page.goto("/advisor/portfolio");
-  const row = adv.page.getByRole("link", { name: /Fasten Perf/ });
-  await expect(row).toContainText("Advisory");
-  await expect(row).toContainText("Sales Hiring");
-  await expect(row).toContainText("No actions yet");
-  await expect(adv.page.getByText("Engagement Type")).toBeVisible();
-  await expect(adv.page.getByText("Action Plan Progress")).toBeVisible();
+  await expect(adv.page.getByRole("link", { name: /Fasten Perf/ })).toBeVisible();
   await adv.page.goto(`/advisor/companies/${company}`);
   // Contracts and billing live on the company record: drop the signed file and it's read for you.
   const contracts = adv.page.getByRole("region", { name: "Contracts and billing" });
