@@ -372,6 +372,13 @@
       "when": 1796316239020,
       "tag": "0052_advisor_workspace",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797440588313,
+      "tag": "0053_portfolio_fields",
+      "breakpoints": true
     }
   ]
 }

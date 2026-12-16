@@ -47,6 +47,10 @@ export const companyPhase = pgEnum("company_phase", [
 ]);
 export const revenueBand = pgEnum("revenue_band", ["lt_1m", "1m_3m", "3m_10m", "10m_20m", "20m_50m"]);
 export const companyHealth = pgEnum("company_health", ["good", "watch", "critical"]);
+/** How Growth Goaled works with a company (portfolio table, set by the advisor). */
+export const engagementType = pgEnum("engagement_type", ["advisory", "fractional", "project"]);
+/** Whether a company's equity grant to Growth Goaled is recorded as a share count or a percent. */
+export const equityUnit = pgEnum("equity_unit", ["shares", "percent"]);
 export const memberRole = pgEnum("member_role", ["owner", "member"]);
 export const intakeSection = pgEnum("intake_section", ["company", "customers", "gtm", "icp", "hiring"]);
 export const valueSource = pgEnum("value_source", ["manual", "extracted"]);
@@ -162,6 +166,13 @@ export const companies = pgTable(
     siteCheckedAt: timestamp("site_checked_at", { withTimezone: true }),
     // The plan the company is working on with its advisor, as the advisor names it (e.g. "Sales Hiring")
     currentPlan: text("current_plan"),
+    // Portfolio overview fields the advisor edits inline (Dec 16, 2026)
+    engagementType: engagementType("engagement_type"),
+    // Equity Growth Goaled received: a number of shares or a percent, per equityUnit
+    equityValue: numeric("equity_value", { mode: "number" }),
+    equityUnit: equityUnit("equity_unit"),
+    gpContact: text("gp_contact"),
+    nextStep: text("next_step"),
     // Who the company's founders talk to by default: a CRO's AI, or null for the Rally Collective
     defaultCroId: uuid("default_cro_id").references((): AnyPgColumn => croProfiles.id, { onDelete: "set null" }),
     ...timestamps,
