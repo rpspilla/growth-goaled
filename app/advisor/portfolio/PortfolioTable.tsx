@@ -33,7 +33,8 @@ const STORE_KEY = "gg.portfolio.columns.v2";
 const GAP = 12;
 const EXTRA = (COLUMNS.length - 1) * GAP + 16 + 48; // gaps, right padding, delete column
 
-const template = (w: readonly number[]) => w.map((px, i) => (i === w.length - 1 ? `minmax(${px}px, 1fr)` : `${px}px`)).join(" ");
+// Each column is at least its width and shares any extra screen width in proportion to it.
+const template = (w: readonly number[]) => w.map((px) => `minmax(${px}px, ${px}fr)`).join(" ");
 
 function stored(): number[] | null {
   try {
@@ -53,6 +54,14 @@ export function PortfolioTable({ rows, empty }: { rows: PortfolioTableRow[]; emp
   const [widths, setWidths] = useState<number[]>(DEFAULTS);
   const [sort, setSort] = useState<Sort>(null);
   const drag = useRef<{ i: number; x: number; w: number } | null>(null);
+  const cells = useRef<(HTMLDivElement | null)[]>([]);
+
+  /** The widths as drawn (columns stretch to fill the screen), so a resize starts from what you see. */
+  const measure = (): number[] => {
+    const drawn = cells.current.map((el, i) => (el ? Math.round(el.getBoundingClientRect().width) : widths[i]!));
+    setWidths(drawn);
+    return drawn;
+  };
 
   useEffect(() => {
     const s = stored();
@@ -92,8 +101,9 @@ export function PortfolioTable({ rows, empty }: { rows: PortfolioTableRow[]; emp
 
   const set = (i: number, px: number) =>
     setWidths((prev) => {
+      // (prev holds the measured widths once a resize has started.)
       const next = [...prev];
-      next[i] = Math.max(COLUMNS[i]!.min, Math.min(900, Math.round(px)));
+      next[i] = Math.max(COLUMNS[i]!.min, Math.min(1600, Math.round(px)));
       try {
         localStorage.setItem(STORE_KEY, JSON.stringify(next));
       } catch {}
@@ -103,7 +113,7 @@ export function PortfolioTable({ rows, empty }: { rows: PortfolioTableRow[]; emp
   const onDown = (i: number) => (e: PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { i, x: e.clientX, w: widths[i]! };
+    drag.current = { i, x: e.clientX, w: measure()[i]! };
   };
   const onMove = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
@@ -115,7 +125,7 @@ export function PortfolioTable({ rows, empty }: { rows: PortfolioTableRow[]; emp
   const onKey = (i: number) => (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
       e.preventDefault();
-      set(i, widths[i]! + (e.key === "ArrowRight" ? 20 : -20));
+      set(i, measure()[i]! + (e.key === "ArrowRight" ? 20 : -20));
     }
   };
 
@@ -129,6 +139,9 @@ export function PortfolioTable({ rows, empty }: { rows: PortfolioTableRow[]; emp
           {COLUMNS.map((c, i) => (
             <div
               key={c.label}
+              ref={(el) => {
+                cells.current[i] = el;
+              }}
               className={`relative py-3 flex items-center min-w-0 ${i === 0 ? "sticky left-0 z-20 pl-5" : ""}`}
               style={i === 0 ? { background: "var(--muted)", boxShadow: "1px 0 0 var(--border)" } : undefined}
             >
@@ -151,7 +164,7 @@ export function PortfolioTable({ rows, empty }: { rows: PortfolioTableRow[]; emp
                 aria-label={`Resize ${c.label} column`}
                 aria-valuenow={widths[i]}
                 aria-valuemin={c.min}
-                aria-valuemax={900}
+                aria-valuemax={1600}
                 tabIndex={0}
                 title="Drag to resize · double-click to reset"
                 onPointerDown={onDown(i)}

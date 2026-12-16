@@ -36,7 +36,7 @@ export default async function PortfolioPage() {
   rows.sort((a, b) => b.attention.length - a.attention.length || a.name.localeCompare(b.name));
 
   return (
-    <div className="px-4 sm:px-8 py-8 max-w-[1600px] space-y-6">
+    <div className="px-4 sm:px-8 py-8 w-full space-y-6">
       <PageHeader
         title="Portfolio overview"
         subtitle={user.role === "admin" ? "Every company on Growth Goaled." : "Companies assigned to you."}
@@ -70,7 +70,7 @@ export default async function PortfolioPage() {
         ].map(({ label, value, note }) => (
           <section key={label} aria-label={label} className="rounded-xl border p-4" style={card}>
             <div className="text-sm font-medium mb-1" style={{ color: "var(--muted-foreground)" }}>{label}</div>
-            <div className="text-3xl font-semibold font-mono" style={{ color: "var(--foreground)" }}>{value}</div>
+            <div className={`text-3xl font-semibold ${/^[$\d]/.test(value) ? "font-mono" : ""}`} style={{ color: "var(--foreground)" }}>{value}</div>
             <div className="text-xs mt-1" style={{ color: "var(--muted-foreground)" }}>{note}</div>
           </section>
         ))}
