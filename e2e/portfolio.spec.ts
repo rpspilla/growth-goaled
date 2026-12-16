@@ -113,5 +113,16 @@ test("advisor edits portfolio fields inline", async ({ browser }) => {
   await expect(stat("Total Active Companies")).toContainText("1");
   await expect(stat("Total Revenue")).toContainText("$1M");
   await expect(stat("Total Active Companies")).toContainText("1 marked Inactive not counted");
+
+  // On a wide screen the page and the table use the whole width.
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  const card = page.getByRole("group", { name: "Portfolio columns" });
+  await expect(card).toBeVisible();
+  const main = (await page.locator("main").boundingBox())!;
+  const head = (await card.boundingBox())!;
+  expect(head.width + 48).toBeGreaterThan(main.width - 80);
+  await page.screenshot({ path: "test-results/portfolio-wide.png" });
   await ctx.close();
 });
