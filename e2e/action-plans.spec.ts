@@ -134,8 +134,7 @@ test("a founder buys an action plan from the conversation; an advisor approves i
   await expect(cro.page.getByRole("region", { name: "Plan" })).toContainText("Answered: Average deal cycle, founder-closed: 30 days");
   await expect(cro.page.getByLabel("Planner Co branding")).toContainText("Planner Co");
   await cro.page.goto("/advisor/portfolio");
-  await expect(cro.page.getByRole("link", { name: /Planner Co/ })).toContainText("Diagnose");
-  await expect(cro.page.getByLabel("Action plan progress: 1 of 3 done")).toBeVisible();
+  await expect(cro.page.getByRole("link", { name: /Planner Co/ })).toBeVisible();
   await cro.page.goto("/advisor/registers");
   await expect(cro.page.getByText("Review and quote Growth Goaled's work on the plan (1 task)")).toBeVisible();
   await cro.page.getByRole("button", { name: /^Mark complete: Review and quote/ }).click();

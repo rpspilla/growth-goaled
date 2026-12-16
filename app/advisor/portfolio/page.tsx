@@ -9,14 +9,16 @@ import { deleteCompanyAction, revokeInviteAction } from "./actions";
 import { DeleteCompany } from "@/components/advisor/DeleteCompany";
 import { InviteFounderForm, ResendInviteButton } from "./InviteForms";
 import { CompanyLogo } from "@/components/brand/CompanyLogo";
+import { EditableCell } from "./EditableCell";
+import { ENGAGEMENT_TYPES, STAGE_OPTIONS, formatEquity } from "@/lib/portfolio-fields";
 
 const date = (d: Date) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" }).format(d);
 
-const HEALTH: Record<string, { bg: string; color: string; label: string }> = {
-  good: { bg: "var(--green-muted)", color: "var(--green)", label: "On track" },
-  watch: { bg: "var(--amber-muted)", color: "var(--amber)", label: "Watch" },
-  critical: { bg: "var(--red-muted)", color: "var(--red)", label: "At risk" },
-};
+// Company · Stage · ARR · YoY Growth · Total Capital Raised · Engagement Type · Equity · GP Contact · Next Step
+const stageOptions = (current: string | null) =>
+  [...STAGE_OPTIONS, ...(current && !(STAGE_OPTIONS as readonly string[]).includes(current) ? [current] : [])].map((v) => ({ value: v, label: v }));
+
+const GRID = "190px minmax(90px, 0.8fr) 85px 85px minmax(100px, 0.9fr) minmax(100px, 0.9fr) minmax(115px, 1fr) minmax(120px, 1.1fr) minmax(170px, 1.8fr)";
 
 export default async function PortfolioPage() {
   const user = await requireRole(["advisor", "admin"]);
@@ -27,7 +29,7 @@ export default async function PortfolioPage() {
   rows.sort((a, b) => b.attention.length - a.attention.length || a.name.localeCompare(b.name));
 
   return (
-    <div className="px-4 sm:px-8 py-8 max-w-7xl space-y-6">
+    <div className="px-4 sm:px-8 py-8 max-w-[1600px] space-y-6">
       <PageHeader
         title="Portfolio overview"
         subtitle={user.role === "admin" ? "Every company on Growth Goaled." : "Companies assigned to you."}
@@ -49,75 +51,49 @@ export default async function PortfolioPage() {
       </div>
 
       <div className="rounded-xl border overflow-x-auto" style={card}>
-        <div className="min-w-[960px]">
+        <div className="min-w-[1180px]">
         <div className="flex items-center border-b label" style={{ borderColor: "var(--border)", background: "var(--muted)", color: "var(--muted-foreground)" }}>
-        <div className="flex-1 grid grid-cols-12 px-5 py-3">
-          <div className="col-span-2">Company</div>
-          <div className="col-span-1">Stage</div>
-          <div className="col-span-1">ARR</div>
-          <div className="col-span-1">Growth</div>
-          <div className="col-span-1">Health</div>
-          <div className="col-span-2">Engagement Type</div>
-          <div className="col-span-1">Data</div>
-          <div className="col-span-1">Questions</div>
-          <div className="col-span-2">Action Plan Progress</div>
-        </div>
-        <div className="w-12 shrink-0" aria-hidden />
+          <div role="group" aria-label="Portfolio columns" className="flex-1 grid gap-3 pr-4 py-3" style={{ gridTemplateColumns: GRID }}>
+            <div className="sticky left-0 z-10 pl-5 -my-3 py-3 flex items-center" style={{ background: "var(--muted)", boxShadow: "1px 0 0 var(--border)" }}>Company</div>
+            <div>Stage</div>
+            <div>ARR</div>
+            <div>YoY Growth</div>
+            <div>Total Capital Raised</div>
+            <div>Engagement Type</div>
+            <div>Equity</div>
+            <div>GP Contact</div>
+            <div>Next Step</div>
+          </div>
+          <div className="w-12 shrink-0" aria-hidden />
         </div>
         {rows.length === 0 && (
           <div className="px-5 py-6 text-sm" style={{ color: "var(--muted-foreground)" }}>No companies yet. Invite a founder or claim one from the Unassigned queue.</div>
         )}
         {rows.map((r) => {
-          const h = r.health ? HEALTH[r.health] : null;
+          const cell = { companyId: r.id, readOnly: r.isSample };
           return (
-            <div key={r.id} className="flex items-center border-b" style={{ borderColor: "var(--border)" }}>
-            <Link href={`/advisor/companies/${r.id}`} className="flex-1 min-w-0 grid grid-cols-12 items-center px-5 py-4 hover:opacity-80">
-              <div className="col-span-2 flex items-center gap-3 min-w-0">
-                <CompanyLogo name={r.name} src={r.logoUrl} size={32} />
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold truncate" style={{ color: "var(--foreground)" }}>
+            <div key={r.id} role="group" aria-label={r.name} className="flex items-center border-b" style={{ borderColor: "var(--border)" }}>
+              <div className="flex-1 min-w-0 grid gap-3 items-center pr-4 py-3" style={{ gridTemplateColumns: GRID }}>
+                <Link href={`/advisor/companies/${r.id}`} className="sticky left-0 z-10 pl-5 -my-3 py-3 self-stretch flex items-center gap-3 min-w-0 hover:opacity-80" style={{ background: "var(--card)", boxShadow: "1px 0 0 var(--border)" }}>
+                  <CompanyLogo name={r.name} src={r.logoUrl} size={32} />
+                  <div className="min-w-0 text-sm font-semibold truncate" style={{ color: "var(--foreground)" }}>
                     {r.name}
                     {r.isSample && <span className="ml-1 text-xs font-normal" style={{ color: "var(--muted-foreground)" }}>(sample)</span>}
                   </div>
-                  <div className="font-mono text-xs" style={{ color: "var(--muted-foreground)" }}>{r.score != null ? `GIS ${Math.round(r.score)}` : "No score"}</div>
-                </div>
-                {r.attention.length > 0 && <div className="w-2 h-2 rounded-full shrink-0" title={r.attention.join(", ")} style={{ background: "var(--red)" }} />}
+                  {r.attention.length > 0 && <div className="w-2 h-2 rounded-full shrink-0" title={r.attention.join(", ")} style={{ background: "var(--red)" }} />}
+                </Link>
+                <EditableCell {...cell} field="stage" label="Stage" display={r.stage} raw={r.stage ?? ""} options={stageOptions(r.stage)} />
+                <EditableCell {...cell} field="arr" label="ARR" mono display={r.arr != null ? formatMetric("arr", r.arr) : null} raw={r.arr != null ? String(r.arr) : ""} placeholder="e.g. 4.2M" />
+                <EditableCell {...cell} field="growth" label="YoY growth" mono display={r.growth != null ? formatMetric("arr_growth", r.growth) : null} raw={r.growth != null ? String(r.growth) : ""} placeholder="e.g. 72%" />
+                <EditableCell {...cell} field="funding" label="Total capital raised" mono display={r.funding != null ? formatMetric("arr", r.funding) : null} raw={r.funding != null ? String(r.funding) : ""} placeholder="e.g. 8.5M" />
+                <EditableCell {...cell} field="engagementType" label="Engagement type" display={r.engagementType ? ENGAGEMENT_TYPES[r.engagementType] : null} raw={r.engagementType ?? ""} options={Object.entries(ENGAGEMENT_TYPES).map(([value, label]) => ({ value, label }))} />
+                <EditableCell {...cell} field="equity" label="Equity" mono display={formatEquity(r.equity)} raw={r.equity.value != null && r.equity.unit ? (r.equity.unit === "percent" ? `${r.equity.value}%` : `${r.equity.value} shares`) : ""} placeholder="120,000 shares or 2.5%" />
+                <EditableCell {...cell} field="gpContact" label="GP contact" display={r.gpContact} raw={r.gpContact ?? ""} placeholder="Name" />
+                <EditableCell {...cell} field="nextStep" label="Next step" multiline display={r.nextStep} raw={r.nextStep ?? ""} placeholder="What happens next" />
               </div>
-              <div className="col-span-1 text-xs" style={{ color: "var(--muted-foreground)" }}>{r.stage ?? "—"}</div>
-              <div className="col-span-1 font-mono text-sm font-semibold" style={{ color: "var(--foreground)" }}>{r.arr != null ? formatMetric("arr", r.arr) : "—"}</div>
-              <div className="col-span-1 font-mono text-sm" style={{ color: r.growth != null ? "var(--green)" : "var(--muted-foreground)" }}>{r.growth != null ? `↑ ${formatMetric("arr_growth", r.growth)}` : "—"}</div>
-              <div className="col-span-1">{h ? <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={{ background: h.bg, color: h.color }}>{h.label}</span> : <span className="text-xs" style={{ color: "var(--muted-foreground)" }}>—</span>}</div>
-              <div className="col-span-2 min-w-0 pr-2">
-                {r.engagement ? (
-                  <>
-                    <span className="text-xs px-2 py-0.5 rounded font-medium" style={{ background: "var(--secondary)", color: "var(--secondary-foreground)" }}>{r.engagement.type}</span>
-                    {r.engagement.name && <div className="text-xs truncate mt-0.5" style={{ color: "var(--muted-foreground)" }} title={r.engagement.name}>{r.engagement.name}</div>}
-                  </>
-                ) : (
-                  <span className="text-xs" style={{ color: "var(--muted-foreground)" }}>No plan yet</span>
-                )}
+              <div className="w-12 shrink-0 flex justify-center">
+                {!r.isSample && <DeleteCompany name={r.name} remove={deleteCompanyAction.bind(null, r.id)} />}
               </div>
-              <div className="col-span-1 font-mono text-xs" style={{ color: "var(--foreground)" }}>{r.readinessPercent}%</div>
-              <div className="col-span-1 font-mono text-xs" style={{ color: r.openQuestions ? "var(--amber)" : "var(--muted-foreground)" }}>{r.openQuestions}</div>
-              <div className="col-span-2 text-xs">
-                {r.planProgress ? (
-                  <div aria-label={`Action plan progress: ${r.planProgress.done} of ${r.planProgress.total} done`}>
-                    <div className="flex justify-between gap-2" style={{ color: "var(--foreground)" }}>
-                      <span><span className="font-semibold">{r.planProgress.total - r.planProgress.done}</span> open</span>
-                      <span style={{ color: "var(--green)" }}><span className="font-semibold">{r.planProgress.done}</span> done</span>
-                    </div>
-                    <div className="h-1.5 rounded-full mt-1" style={{ background: "var(--muted)" }}>
-                      <div className="h-1.5 rounded-full" style={{ width: `${Math.round((r.planProgress.done / r.planProgress.total) * 100)}%`, background: "var(--green)" }} />
-                    </div>
-                  </div>
-                ) : (
-                  <span style={{ color: "var(--muted-foreground)" }}>No actions yet</span>
-                )}
-              </div>
-            </Link>
-            <div className="w-12 shrink-0 flex justify-center">
-              {!r.isSample && <DeleteCompany name={r.name} remove={deleteCompanyAction.bind(null, r.id)} />}
-            </div>
             </div>
           );
         })}
