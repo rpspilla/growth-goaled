@@ -2037,3 +2037,65 @@ export const advisorBriefs = pgTable(
   ],
 );
 export type AdvisorBrief = typeof advisorBriefs.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Advisor discussions (Dec 17, 2026): an advisor drops content (files, links, pasted text) into a
+// company's Rally and discusses it with Rally. Advisor-only: kept apart from the founder's
+// conversations and documents, so nothing here reaches a founder screen or the company's data.
+// ---------------------------------------------------------------------------
+
+export const discussionSourceKind = pgEnum("discussion_source_kind", ["file", "link", "text"]);
+
+export const advisorDiscussions = pgTable(
+  "advisor_discussions",
+  {
+    id: id(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    ...timestamps,
+  },
+  (t) => [index("advisor_discussions_company_idx").on(t.companyId, t.updatedAt)],
+);
+
+/** Content dropped into a discussion. Files keep their private blob; links and readable files keep their text. */
+export const advisorDiscussionSources = pgTable(
+  "advisor_discussion_sources",
+  {
+    id: id(),
+    discussionId: uuid("discussion_id")
+      .notNull()
+      .references(() => advisorDiscussions.id, { onDelete: "cascade" }),
+    kind: discussionSourceKind("kind").notNull(),
+    name: text("name").notNull(),
+    blobUrl: text("blob_url"),
+    mime: text("mime"),
+    size: integer("size"),
+    url: text("url"),
+    // The content as text (pasted text, a web page, a Word/PowerPoint/spreadsheet file); PDFs and images are read from the blob
+    text: text("text"),
+    addedBy: uuid("added_by").references(() => users.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("advisor_discussion_sources_discussion_idx").on(t.discussionId, t.createdAt)],
+);
+
+export const advisorDiscussionMessages = pgTable(
+  "advisor_discussion_messages",
+  {
+    id: id(),
+    discussionId: uuid("discussion_id")
+      .notNull()
+      .references(() => advisorDiscussions.id, { onDelete: "cascade" }),
+    role: messageRole("role").notNull(),
+    content: text("content").notNull(),
+    authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+    model: text("model"),
+    tokensIn: integer("tokens_in"),
+    tokensOut: integer("tokens_out"),
+    ...timestamps,
+  },
+  (t) => [index("advisor_discussion_messages_discussion_idx").on(t.discussionId, t.createdAt)],
+);

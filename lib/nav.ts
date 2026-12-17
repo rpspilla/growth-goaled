@@ -45,7 +45,7 @@ export function advisorNav(companyId: string): NavItem[] {
   const [overview, rally, plan, info] = ADVISOR_COMPANY_SECTIONS;
   return [
     { href: base, label: overview, exact: true },
-    { href: `${base}/rally`, label: rally, match: `${base}/rally`, also: [`${base}/conversations`, `${base}/calls`] },
+    { href: `${base}/rally`, label: rally, match: `${base}/rally`, also: [`${base}/conversations`, `${base}/calls`, `${base}/discussions`] },
     { href: `${base}/plan`, label: plan, also: [`${base}/projects`] },
     { href: `${base}/info`, label: info, also: [`${base}/data`, `${base}/documents`, `${base}/baseline`, `${base}/library`, `${base}/progress`] },
   ];

@@ -8,6 +8,7 @@ import { companyBlobPrefix } from "@/lib/data/documents";
 import { ACCEPTED_TYPES, INBOX_FOLDER, MAX_UPLOAD_BYTES } from "@/lib/documents";
 import { PROJECT_FILE_TYPES } from "@/lib/project-files";
 import { CALL_TYPES, MAX_CALL_BYTES, callBlobPrefix } from "@/lib/calls";
+import { DISCUSSION_CONTENT_TYPES, MAX_DISCUSSION_FILE_BYTES, discussionBlobPrefix } from "@/lib/discussions";
 
 /**
  * Issues client-upload tokens for the private Blob store: founders for paths under their own
@@ -39,6 +40,12 @@ export async function POST(request: Request) {
           const companyId = pathname.split("/")[1] ?? "";
           if (!/^[0-9a-f-]{36}$/.test(companyId) || !(await getManagedCompany(user, companyId)) || !pathname.startsWith(callBlobPrefix(companyId))) throw new Error("Not allowed");
           return { allowedContentTypes: CALL_TYPES, maximumSizeInBytes: MAX_CALL_BYTES, addRandomSuffix: true };
+        }
+        // Staff drop content into a private Rally discussion of a company they manage (discussions/<companyId>/…).
+        if (user && (user.role === "advisor" || user.role === "admin") && pathname.startsWith("discussions/")) {
+          const companyId = pathname.split("/")[1] ?? "";
+          if (!/^[0-9a-f-]{36}$/.test(companyId) || !(await getManagedCompany(user, companyId)) || !pathname.startsWith(discussionBlobPrefix(companyId))) throw new Error("Not allowed");
+          return { allowedContentTypes: DISCUSSION_CONTENT_TYPES, maximumSizeInBytes: MAX_DISCUSSION_FILE_BYTES, addRandomSuffix: true };
         }
         if (!user || user.role !== "founder") throw new Error("Not allowed");
         const company = await getFounderCompany(user);
