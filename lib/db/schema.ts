@@ -1791,6 +1791,8 @@ export const croIntelligence = pgTable(
     fromCommitmentId: uuid("from_commitment_id").references(() => commitments.id, { onDelete: "set null" }),
     // A correction of one AI answer (the message it corrects)
     fromMessageId: uuid("from_message_id").references((): AnyPgColumn => conversationMessages.id, { onDelete: "set null" }),
+    // Added to the CRO Brain from a Rally answer in an advisor's private discussion (Dec 17, 2026)
+    fromDiscussionMessageId: uuid("from_discussion_message_id").references((): AnyPgColumn => advisorDiscussionMessages.id, { onDelete: "set null" }),
     // Where an imported record came from in its source (e.g. the workbook's scenario id "GG-001"):
     // re-importing updates the same record instead of adding another
     sourceKey: text("source_key"),

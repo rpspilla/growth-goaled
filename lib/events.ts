@@ -11,6 +11,7 @@ export type EventName =
   | "advisor_discussion_started"
   | "advisor_discussion_content_added"
   | "advisor_discussion_message"
+  | "cro_brain_added_from_discussion"
   | "metric_update_dismissed"
   | "growth_plan_item_created"
   | "guest_chat_started"
