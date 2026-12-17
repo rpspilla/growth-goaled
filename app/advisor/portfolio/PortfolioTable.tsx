@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type Keyboard
 /** The portfolio overview's columns, left to right, with their default and smallest widths (px). */
 const COLUMNS = [
   { key: "company", label: "Company", width: 190, min: 120 },
+  { key: "founded", label: "Founding Year", width: 115, min: 80 },
   { key: "stage", label: "Stage", width: 110, min: 80 },
   { key: "arr", label: "ARR", width: 95, min: 70 },
   { key: "growth", label: "YoY Growth", width: 105, min: 70 },
@@ -29,7 +30,7 @@ function compare(a: SortValue, b: SortValue): number {
 }
 
 const DEFAULTS = COLUMNS.map((c) => c.width);
-const STORE_KEY = "gg.portfolio.columns.v2";
+const STORE_KEY = "gg.portfolio.columns.v3";
 const GAP = 12;
 const EXTRA = (COLUMNS.length - 1) * GAP + 16 + 48; // gaps, right padding, delete column
 

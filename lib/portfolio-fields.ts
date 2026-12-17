@@ -1,10 +1,12 @@
+import { FOUNDING_YEARS } from "@/lib/intake";
+
 
 /**
  * The portfolio overview's columns, left to right, and how an inline edit to each is read.
  * Pure: the server action (lib/data/portfolio-fields.ts) saves what these return.
  */
 
-export const PORTFOLIO_FIELDS = ["stage", "arr", "growth", "funding", "engagementType", "equity", "monthlyRetainer", "gpContact", "nextStep"] as const;
+export const PORTFOLIO_FIELDS = ["foundedYear", "stage", "arr", "growth", "funding", "engagementType", "equity", "monthlyRetainer", "gpContact", "nextStep"] as const;
 export type PortfolioField = (typeof PORTFOLIO_FIELDS)[number];
 export const isPortfolioField = (v: unknown): v is PortfolioField => typeof v === "string" && (PORTFOLIO_FIELDS as readonly string[]).includes(v);
 
@@ -18,6 +20,11 @@ export const STAGE_OPTIONS = [
   { value: "Series B+", label: "Series B+" },
 ] as const;
 export const stageLabel = (v: string | null) => (v ? (STAGE_OPTIONS.find((o) => o.value === v)?.label ?? v) : null);
+
+/** Founding year choices: the profile's list (this year back to 1990, then "Before 1990"). */
+export const FOUNDING_YEAR_OPTIONS = FOUNDING_YEARS;
+/** Sort position of a founding year: the year, with "Before 1990" first. */
+export const foundingYearRank = (v: string | null): number | null => (v == null ? null : /^\d{4}$/.test(v) ? Number(v) : v === "Before 1990" ? 1989 : null);
 
 export const ENGAGEMENT_TYPES = { active: "Active", inactive: "Inactive" } as const;
 export type EngagementType = keyof typeof ENGAGEMENT_TYPES;

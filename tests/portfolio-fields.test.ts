@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STAGE_OPTIONS, formatEquity, isEngagementType, portfolioTotals, retainerAmount, stageLabel, isPortfolioField, parseAmount, parseEquity, parseGrowth, parseText } from "@/lib/portfolio-fields";
+import { STAGE_OPTIONS, foundingYearRank, formatEquity, isEngagementType, portfolioTotals, retainerAmount, stageLabel, isPortfolioField, parseAmount, parseEquity, parseGrowth, parseText } from "@/lib/portfolio-fields";
 
 describe("portfolio inline fields", () => {
   it("reads amounts with suffixes and symbols", () => {
@@ -79,5 +79,11 @@ describe("portfolio inline fields", () => {
       capital: { total: 6_000_000, counted: 2 },
       equity: { shares: 150_000, shareHoldings: 2, percentHoldings: 1 },
     });
+  });
+
+  it("sorts founding years by year, with Before 1990 first", () => {
+    expect(foundingYearRank("2019")).toBe(2019);
+    expect(foundingYearRank("Before 1990")).toBe(1989);
+    expect(foundingYearRank(null)).toBeNull();
   });
 });
