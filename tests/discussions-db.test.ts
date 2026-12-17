@@ -114,4 +114,26 @@ describe("advisor discussions", () => {
     expect(await sendDiscussionMessage(advisor, co, id, "")).toMatchObject({ ok: false });
     expect(await addLinkSource(advisor, co, id, "not a link")).toMatchObject({ ok: false });
   });
+
+  it("opens links typed into a message and tells Rally which couldn't be opened", async () => {
+    const id = await createDiscussion(advisor, co);
+    const fetchImpl = vi.fn(async (url: URL) =>
+      String(url).includes("private.example.com") ? page("", 403) : page(`<title>ValueChaser overview</title><main><p>${"Turns spend data into a sized value case for procurement teams. ".repeat(2)}</p></main>`),
+    );
+    const before = h.turns.length;
+    expect(await sendDiscussionMessage(advisor, co, id, "Look at https://valuechaser.ai/overview. and https://private.example.com/deck", { fetchImpl: fetchImpl as unknown as typeof fetch })).toEqual({ ok: true });
+    const turn = h.turns[before] as { sources: { name: string }[]; history: { content: string }[] };
+    expect(turn.sources.map((s) => s.name)).toEqual(["ValueChaser overview"]);
+    const last = turn.history.at(-1)!.content;
+    expect(last).toContain("Opened https://valuechaser.ai/overview and added it to the content.");
+    expect(last).toMatch(/Couldn't open https:\/\/private\.example\.com\/deck: .*sign-in/);
+    expect((await getDiscussion(co, id))!.sources.map((s) => s.kind)).toEqual(["link"]);
+
+    // The same link again isn't fetched or added twice.
+    fetchImpl.mockClear();
+    await sendDiscussionMessage(advisor, co, id, "Again: https://valuechaser.ai/overview", { fetchImpl: fetchImpl as unknown as typeof fetch });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect((await getDiscussion(co, id))!.sources).toHaveLength(1);
+  });
 });
+
