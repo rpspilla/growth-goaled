@@ -1,6 +1,6 @@
 import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { z } from "zod";
 import { AI_MODEL, anthropic } from "./config";
 import { e2eEnabled } from "@/lib/e2e";
 import type { ChatContext } from "@/lib/chat/context";
@@ -54,28 +54,55 @@ function request(input: AssetInput): string {
     .join("\n");
 }
 
+/**
+ * The layout as a JSON Schema in the instructions. The structure is too large for strict structured
+ * outputs ("Schema is too complex"), so the answer is plain JSON, checked here and retried once.
+ */
+const SHAPE = JSON.stringify(z.toJSONSchema(assetSchema));
+const ANSWER = `Answer with one JSON object only (no prose, no code fences) that matches this JSON Schema:\n${SHAPE}`;
+
+/** The JSON object in a reply, tolerating a code fence or stray text around it. */
+export function jsonIn(text: string): unknown {
+  const t = text.replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "");
+  const start = t.indexOf("{");
+  const end = t.lastIndexOf("}");
+  if (start === -1 || end <= start) return null;
+  try {
+    return JSON.parse(t.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+}
+
 /** Builds (or revises) the asset's content. */
 export async function buildAsset(input: AssetInput): Promise<AssetResult> {
   if (e2eEnabled()) return { content: fakeAsset(input), model: "e2e-fake" };
   const content: Anthropic.Beta.BetaContentBlockParam[] = [
     { type: "text", text: `COMPANY CONTEXT (JSON):\n${JSON.stringify({ company: input.context.company, profile_answers: input.context.answers, figures: input.context.figures, saved_facts: input.context.facts, open_work: input.context.work })}` },
     ...sourceBlocks(input.sources),
-    { type: "text", text: request(input) },
+    { type: "text", text: `${request(input)}\n\n${ANSWER}` },
   ];
-  const response = await anthropic().beta.messages.parse({
-    model: AI_MODEL,
-    max_tokens: 16000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    system: SYSTEM,
-    output_config: { effort: "medium", format: betaZodOutputFormat(assetSchema) },
-    messages: [{ role: "user", content }],
-  });
-  if (response.stop_reason === "refusal") throw new AssetError("Rally couldn't build that. Try a different brief.");
-  if (response.stop_reason === "max_tokens") throw new AssetError("The asset came out too long. Ask for fewer pages or a tighter brief.");
-  const parsed = assetSchema.safeParse(response.parsed_output);
-  if (!parsed.success || !parsed.data.pages.length) throw new AssetError("Something went wrong building the asset. Try again.");
-  return { content: parsed.data, model: response.model };
+  const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content }];
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const response = await anthropic().beta.messages.create({
+      model: AI_MODEL,
+      max_tokens: 16000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      system: SYSTEM,
+      output_config: { effort: "medium" },
+      messages,
+    });
+    if (response.stop_reason === "refusal") throw new AssetError("Rally couldn't build that. Try a different brief.");
+    if (response.stop_reason === "max_tokens") throw new AssetError("The asset came out too long. Ask for fewer pages or a tighter brief.");
+    const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+    const parsed = assetSchema.safeParse(jsonIn(text));
+    if (parsed.success && parsed.data.pages.length) return { content: parsed.data, model: response.model };
+    // One retry, telling Rally what didn't match.
+    const problem = parsed.success ? "It had no pages." : parsed.error.issues.slice(0, 5).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+    messages.push({ role: "assistant", content: text || "(empty)" }, { role: "user", content: `That didn't match the schema (${problem || "not valid JSON"}). Reply again with the corrected JSON object only.` });
+  }
+  throw new AssetError("Rally's draft didn't come out in the right shape. Try again, or simplify the brief.");
 }
 
 /** End-to-end test stand-in: a small asset that restates the brief and the content's names. */

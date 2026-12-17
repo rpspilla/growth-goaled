@@ -108,7 +108,8 @@ test("Rally Beta: rate answers, share feedback, and read the Beta metrics", asyn
   await staff.addCookies([{ name: "gg_e2e_user", value: "rally-admin@e2e.test", domain: "localhost", path: "/" }]);
   const admin = await staff.newPage();
   await admin.goto("/advisor/portfolio");
-  await admin.getByRole("link", { name: "Rally Beta" }).click();
+  await admin.getByRole("navigation", { name: "Advisor" }).getByRole("link", { name: "Settings" }).click();
+  await admin.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Rally Beta" }).click();
   await expect(admin.getByRole("heading", { name: "Rally Beta", level: 1 })).toBeVisible({ timeout: 60_000 });
   await expect(admin.getByRole("region", { name: "Activation" })).toContainText("Activated founders");
   await expect(admin.getByRole("region", { name: "Helpfulness" })).toContainText("Answers rated helpful");

@@ -6,6 +6,7 @@ import { db, schema } from "@/lib/db";
 import type { User } from "@/lib/db/schema";
 import { Shell, StagingBadge, UserMenu } from "@/components/shell/Shell";
 import { AdvisorSidebar, type AdvisorBadges } from "@/components/shell/AdvisorSidebar";
+import { SectionTabs } from "@/components/shell/SectionTabs";
 import { plansForReview } from "@/lib/data/action-plans";
 
 async function getBadges(user: User): Promise<AdvisorBadges> {
@@ -65,6 +66,7 @@ export default async function AdvisorLayout({ children }: { children: ReactNode 
         </>
       }
     >
+      <SectionTabs badges={badges} admin={user.role === "admin"} />
       {children}
     </Shell>
   );

@@ -107,6 +107,18 @@ export async function renameDiscussionAction(companyId: string, discussionId: st
   return r;
 }
 
+/** Deletes several of this company's discussions from the Rally list (and everything dropped into or built from them). */
+export async function deleteDiscussionsAction(companyId: string, discussionIds: string[]): Promise<Result<{ deleted: number }>> {
+  const ctx = await managed(companyId);
+  if (!ctx) return NOT_FOUND;
+  const ids = (Array.isArray(discussionIds) ? discussionIds : []).filter((d) => uuid.safeParse(d).success).slice(0, 200);
+  if (!ids.length) return { ok: false, error: "Choose the discussions to delete." };
+  let deleted = 0;
+  for (const id of ids) if (await deleteDiscussion(ctx.company, id)) deleted++;
+  revalidatePath(path(companyId));
+  return { ok: true, deleted };
+}
+
 export async function deleteDiscussionAction(companyId: string, discussionId: string): Promise<void> {
   const ctx = await managed(companyId, discussionId);
   if (ctx) await deleteDiscussion(ctx.company, discussionId);
