@@ -115,4 +115,16 @@ describe("portfolio inline edits", () => {
     expect(await addPortfolioCompany(advisor, { name: "X", website: "not a site" })).toMatchObject({ ok: false });
     expect(await addPortfolioCompany(advisor, { name: "X", stage: "Series Z" })).toMatchObject({ ok: false });
   });
+
+  it("edits the website inline: checked, saved as the company's website, clearable", async () => {
+    const r = await addPortfolioCompany(advisor, { name: "Web Co" });
+    const id = (r as { id: string }).id;
+    const load = async () => (await db().select().from(schema.companies).where(eq(schema.companies.id, id)))[0]!;
+    expect(await savePortfolioField(advisor, await load(), "website", "not a site")).toMatchObject({ ok: false, error: expect.stringMatching(/doesn't look right/) });
+    expect(await savePortfolioField(advisor, await load(), "website", " webco.com ")).toEqual({ ok: true });
+    expect((await load()).website).toBe("webco.com");
+    expect(await savePortfolioField(advisor, await load(), "website", "")).toEqual({ ok: true });
+    expect((await load()).website).toBeNull();
+  });
 });
+

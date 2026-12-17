@@ -26,6 +26,18 @@ test("advisor edits portfolio fields inline", async ({ browser }) => {
   await expect(page.getByRole("group", { name: "Hand Added Co", exact: true })).toContainText("Pre-Seed");
   await expect(page.getByRole("form", { name: "Add a company" })).toHaveCount(0);
 
+  // The website is edited inline too, and opens in a new tab.
+  const hand = page.getByRole("group", { name: "Hand Added Co", exact: true });
+  await expect(hand.getByRole("link", { name: "Open handadded.example in a new tab" })).toHaveAttribute("href", "https://handadded.example/");
+  await hand.getByRole("button", { name: /^Edit Website/ }).click();
+  await hand.getByLabel("Website").fill("not a website");
+  await hand.getByLabel("Website").press("Enter");
+  await expect(hand.getByRole("alert")).toContainText("doesn't look right");
+  await hand.getByLabel("Website").fill("https://www.handadded.example/about");
+  await hand.getByLabel("Website").press("Enter");
+  await expect(hand.getByRole("button", { name: "Edit Website: handadded.example" })).toBeVisible();
+  await expect(hand.getByRole("link", { name: /^Open handadded\.example/ })).toHaveAttribute("href", "https://www.handadded.example/about");
+
   const header = page.getByRole("group", { name: "Portfolio columns" });
   for (const h of ["Company", "Founding Year", "Stage", "ARR", "YoY Growth", "Total Capital Raised", "Engagement Type", "Equity", "Monthly Retainer", "GP Contact", "Next Step"]) await expect(header.getByText(h, { exact: true })).toBeVisible();
   await expect(header.getByText("Health")).toHaveCount(0);
