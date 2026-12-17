@@ -1,5 +1,5 @@
 {
-  "id": "ffa55f01-a291-414f-96c3-ed6863b602ff",
+  "id": "bb8fa815-644f-4832-b90a-e6b705d995a5",
   "prevId": "7f0add33-55d7-4852-b038-fa8fac564c86",
   "version": "7",
   "dialect": "postgresql",
@@ -1182,6 +1182,12 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true
+        },
+        "brand": {
+          "name": "brand",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "sent_by": {
           "name": "sent_by",
@@ -3481,6 +3487,18 @@
         "site_checked_at": {
           "name": "site_checked_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "brand_color": {
+          "name": "brand_color",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "brand_logo_url": {
+          "name": "brand_logo_url",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },

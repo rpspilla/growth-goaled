@@ -165,6 +165,10 @@ export const companies = pgTable(
     logoUrl: text("logo_url"),
     about: text("about"),
     siteCheckedAt: timestamp("site_checked_at", { withTimezone: true }),
+    // Co-branding on assets built from Rally (Dec 17, 2026): the client's colour (from the website's
+    // theme colour, or set by the advisor) and a logo that overrides the website icon
+    brandColor: text("brand_color"),
+    brandLogoUrl: text("brand_logo_url"),
     // The plan the company is working on with its advisor, as the advisor names it (e.g. "Sales Hiring")
     currentPlan: text("current_plan"),
     // Portfolio overview fields the advisor edits inline (Dec 16, 2026)
@@ -2176,6 +2180,8 @@ export const assetShares = pgTable(
     title: text("title").notNull(),
     content: jsonb("content").$type<AssetContent>().notNull(),
     version: integer("version").notNull(),
+    // The client branding as it was when shared
+    brand: jsonb("brand").$type<{ name: string; color: string | null; logoUrl: string | null }>(),
     sentBy: uuid("sent_by").references(() => users.id, { onDelete: "set null" }),
     sentByName: text("sent_by_name"),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),

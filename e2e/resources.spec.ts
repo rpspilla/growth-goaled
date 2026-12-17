@@ -59,6 +59,20 @@ test("advisor uses the library and builds branded assets from a discussion", asy
   await expect(page.getByText(/version 2/)).toBeVisible();
   await page.screenshot({ path: "test-results/one-pager.png", fullPage: true });
 
+  // Co-branding: the client's colour on every page, Growth Goaled's frame kept.
+  await page.getByRole("button", { name: "Client branding" }).click();
+  const branding = page.getByRole("dialog", { name: "Client branding" });
+  await branding.getByLabel("Brand colour", { exact: true }).fill("blue");
+  await branding.getByRole("button", { name: "Save branding" }).click();
+  await expect(branding.getByRole("alert")).toContainText("hex colour");
+  await branding.getByLabel("Brand colour", { exact: true }).fill("#1F6FEB");
+  await expect(branding.getByLabel("Preview")).toContainText("Growth Goaled × Library Co");
+  await branding.getByRole("button", { name: "Save branding" }).click();
+  await expect(page.getByRole("dialog", { name: "Client branding" })).toHaveCount(0);
+  const band = page.getByRole("article", { name: "Page 1 of 1" }).locator("div[aria-hidden]").first();
+  await expect(band).toHaveCSS("background-image", /rgb\(31, 111, 235\)/);
+  await page.screenshot({ path: "test-results/one-pager-branded.png", fullPage: true });
+
   // Share it with any address; the link opens without signing in, frozen at this version, until turned off.
   await page.getByRole("button", { name: "Share" }).click();
   const dialog = page.getByRole("dialog", { name: "Share" });
@@ -81,6 +95,7 @@ test("advisor uses the library and builds branded assets from a discussion", asy
   await expect(op.getByText("One-pager shared by Lee Advisor from Rally")).toBeVisible();
   await expect(op.getByText("Here's the one-pager we discussed.")).toBeVisible();
   await expect(op.getByRole("article", { name: "Page 1 of 1" })).toContainText("Revised: Lead with retention");
+  await expect(op.getByRole("article", { name: "Page 1 of 1" }).locator("div[aria-hidden]").first()).toHaveCSS("background-image", /rgb\(31, 111, 235\)/);
   await op.screenshot({ path: "test-results/shared.png", fullPage: true });
 
   await page.reload();

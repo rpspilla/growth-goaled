@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { AssetBlock, AssetContent, AssetPage } from "@/lib/assets";
+import type { BlendedBrand } from "@/lib/brand-blend";
 
 /**
  * Renders an asset (lib/assets.ts) in the brand standard (lib/brand.ts): letter pages or 16:9
@@ -43,7 +44,8 @@ function Paragraphs({ text, style }: { text?: string; style?: CSSProperties }) {
   );
 }
 
-function Block({ b, tone, slide }: { b: AssetBlock; tone: Tone; slide: boolean }) {
+function Block({ b, tone, slide, brand }: { b: AssetBlock; tone: Tone; slide: boolean; brand: BlendedBrand | null }) {
+  const edge = (hi: boolean): CSSProperties => (hi && brand?.custom ? { boxShadow: `inset 3px 0 0 ${brand.band}` } : {});
   const items = b.items ?? [];
   const small = { fontSize: slide ? 12 : 10.5, lineHeight: 1.45 };
   const heading = b.title && b.type !== "closing" ? <h3 style={{ ...serif, fontSize: slide ? 22 : 18, color: textOn(tone), margin: "0 0 8px" }}>{b.title}</h3> : null;
@@ -72,7 +74,7 @@ function Block({ b, tone, slide }: { b: AssetBlock; tone: Tone; slide: boolean }
             const hi = Boolean(it.highlight);
             const dark = hi || tone.dark;
             return (
-              <div key={i} style={cardOn(tone, hi)}>
+              <div key={i} style={{ ...cardOn(tone, hi), ...edge(hi) }}>
                 {it.eyebrow && <div style={{ ...mono, color: dark ? SIGNAL : DEEP, marginBottom: 6 }}>{it.eyebrow}</div>}
                 {it.title && <div style={{ fontWeight: 600, fontSize: slide ? 15 : 12, color: dark ? "#fff" : INK }}>{it.title}</div>}
                 {it.value && (
@@ -110,7 +112,7 @@ function Block({ b, tone, slide }: { b: AssetBlock; tone: Tone; slide: boolean }
           {items.map((it, i) => {
             const hi = Boolean(it.highlight);
             return (
-              <div key={i} style={cardOn(tone, hi)}>
+              <div key={i} style={{ ...cardOn(tone, hi), ...edge(hi) }}>
                 <div style={{ ...serif, fontSize: slide ? 30 : 24, color: hi || tone.dark ? SIGNAL : DEEP, lineHeight: 1 }}>{String(i + 1).padStart(2, "0")}</div>
                 {it.title && <div style={{ fontWeight: 600, fontSize: slide ? 14 : 11.5, marginTop: 6, color: hi || tone.dark ? "#fff" : INK }}>{it.title}</div>}
                 {it.when && <div style={{ ...mono, marginTop: 3, color: hi || tone.dark ? MUTED : BODY }}>{it.when}</div>}
@@ -170,7 +172,14 @@ function Block({ b, tone, slide }: { b: AssetBlock; tone: Tone; slide: boolean }
   );
 }
 
-function Page({ page, n, total, client, format }: { page: AssetPage; n: number; total: number; client: string; format: "letter" | "slides" }) {
+/** The client's logo, small, in the running header or on the cover. */
+function Logo({ brand, height }: { brand: BlendedBrand; height: number }) {
+  if (!brand.logoUrl) return null;
+  // eslint-disable-next-line @next/next/no-img-element -- the client's own logo, from their site; printed as is
+  return <img src={brand.logoUrl} alt={`${brand.name} logo`} style={{ height, width: "auto", maxWidth: height * 4, objectFit: "contain", borderRadius: 3, background: "#fff", padding: 2 }} referrerPolicy="no-referrer" />;
+}
+
+function Page({ page, n, total, client, format, brand }: { page: AssetPage; n: number; total: number; client: string; format: "letter" | "slides"; brand: BlendedBrand | null }) {
   const size = PAGE_SIZES[format];
   const slide = format === "slides";
   const tone = { dark: page.theme === "dark" };
@@ -182,13 +191,29 @@ function Page({ page, n, total, client, format }: { page: AssetPage; n: number; 
       aria-label={`Page ${n} of ${total}`}
       style={{ width: size.w, height: size.h, background: tone.dark ? INK : PAPER, color: bodyOn(tone), padding: pad, boxSizing: "border-box", display: "flex", flexDirection: "column", overflow: "hidden", fontFamily: "var(--font-sans)", position: "relative" }}
     >
-      <header style={{ display: "flex", justifyContent: "space-between", ...mono, color: bodyOn(tone), fontSize: 8 }}>
-        {page.cover ? <span style={{ ...serif, textTransform: "none", letterSpacing: 0, fontSize: 18, color: "#fff" }}>Growth Goaled</span> : <span>Growth Goaled × {client}</span>}
+      {brand?.custom && <div aria-hidden style={{ position: "absolute", top: 0, left: 0, right: 0, height: 5, background: `linear-gradient(90deg, ${brand.band} 0 70%, ${SIGNAL} 70% 100%)` }} />}
+      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", ...mono, color: bodyOn(tone), fontSize: 8 }}>
+        {page.cover ? (
+          <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span style={{ ...serif, textTransform: "none", letterSpacing: 0, fontSize: 18, color: "#fff" }}>Growth Goaled</span>
+            {brand && (
+              <>
+                <span style={{ color: MUTED, fontSize: 14, letterSpacing: 0 }}>×</span>
+                {brand.logoUrl ? <Logo brand={brand} height={22} /> : <span style={{ ...serif, textTransform: "none", letterSpacing: 0, fontSize: 18, color: brand.onInk }}>{brand.name}</span>}
+              </>
+            )}
+          </span>
+        ) : (
+          <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            Growth Goaled ×{brand?.logoUrl && <Logo brand={brand} height={12} />}
+            <span style={brand?.custom ? { color: tone.dark ? brand.onInk : brand.onPaper } : undefined}>{client}</span>
+          </span>
+        )}
         <span>{page.cover ? page.eyebrow : `${String(n).padStart(2, "0")} / ${String(total).padStart(2, "0")}`}</span>
       </header>
       <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: page.cover ? "center" : "flex-start", marginTop: page.cover ? 0 : slide ? 18 : 26 }}>
         {page.eyebrow && !page.cover && <div style={{ ...mono, color: accentOn(tone), marginBottom: 8 }}>{page.eyebrow}</div>}
-        {page.cover && page.eyebrow && <div style={{ ...mono, color: SIGNAL, marginBottom: 14 }}>{client}</div>}
+        {page.cover && page.eyebrow && <div style={{ ...mono, color: brand?.custom ? brand.onInk : SIGNAL, marginBottom: 14 }}>{client}</div>}
         <h2 style={{ ...serif, fontSize: headlineSize, lineHeight: 1.05, color: textOn(tone), margin: 0 }}>
           {page.headline}
           {page.accent && (
@@ -200,14 +225,14 @@ function Page({ page, n, total, client, format }: { page: AssetPage; n: number; 
         </h2>
         {page.lede && <Paragraphs text={page.lede} style={{ fontSize: page.cover ? 13 : slide ? 13 : 11, lineHeight: 1.5, color: bodyOn(tone), marginTop: 12, maxWidth: page.cover ? "75%" : "100%" }} />}
         {page.blocks.map((b, i) => (
-          <Block key={i} b={b} tone={tone} slide={slide} />
+          <Block key={i} b={b} tone={tone} slide={slide} brand={brand} />
         ))}
       </div>
       {page.cover && (page.preparedFor || page.preparedBy || page.footer) && (
         <footer style={{ borderTop: `1px solid #2A3242`, paddingTop: 14, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, fontSize: 10.5 }}>
           {page.preparedFor && (
             <div>
-              <div style={{ ...mono, color: SIGNAL, marginBottom: 4 }}>Prepared for</div>
+              <div style={{ ...mono, color: brand?.custom ? brand.onInk : SIGNAL, marginBottom: 4 }}>Prepared for</div>
               <div style={{ color: "#fff", whiteSpace: "pre-line" }}>{page.preparedFor}</div>
             </div>
           )}
@@ -224,7 +249,7 @@ function Page({ page, n, total, client, format }: { page: AssetPage; n: number; 
   );
 }
 
-export function AssetView({ content, format }: { content: AssetContent; format: "letter" | "slides" }) {
+export function AssetView({ content, format, brand = null }: { content: AssetContent; format: "letter" | "slides"; brand?: BlendedBrand | null }) {
   const total = content.pages.length;
   const size = PAGE_SIZES[format];
   return (
@@ -240,7 +265,7 @@ export function AssetView({ content, format }: { content: AssetContent; format: 
         .asset-page { box-shadow: 0 4px 24px rgba(20,25,35,.12); }
       `}</style>
       {content.pages.map((p, i) => (
-        <Page key={i} page={p} n={i + 1} total={total} client={content.client} format={format} />
+        <Page key={i} page={p} n={i + 1} total={total} client={content.client} format={format} brand={brand} />
       ))}
     </div>
   );

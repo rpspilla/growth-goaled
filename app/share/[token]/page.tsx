@@ -5,6 +5,7 @@ import { ASSET_KINDS } from "@/lib/assets";
 import { AssetView, PAGE_SIZES } from "@/components/assets/AssetView";
 import { FitToWidth } from "@/components/assets/FitToWidth";
 import { PrintButton } from "./PrintButton";
+import { blendBrand } from "@/lib/brand-blend";
 
 export const metadata: Metadata = { title: "Shared from Rally · Growth Goaled", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -31,7 +32,7 @@ export default async function SharedAssetPage({ params }: { params: Promise<{ to
         </blockquote>
       )}
       <FitToWidth width={PAGE_SIZES[kind.format].w}>
-        <AssetView content={share.content} format={kind.format} />
+        <AssetView content={share.content} format={kind.format} brand={blendBrand(share.brand ?? { name: share.content.client, color: null, logoUrl: null })} />
       </FitToWidth>
       <footer className="text-center text-xs mt-8 print:hidden" style={{ color: "var(--muted-foreground)" }}>
         Rally by Growth Goaled ·{" "}

@@ -9,6 +9,9 @@ import { AssetToolbar } from "./AssetToolbar";
 import { ShareAsset } from "./ShareAsset";
 import { listShares } from "@/lib/data/shares";
 import { RALLY_CC } from "@/lib/email";
+import { ClientBranding } from "./ClientBranding";
+import { clientBrand } from "@/lib/data/company-site";
+import { blendBrand } from "@/lib/brand-blend";
 
 export const metadata = { title: "Asset · Rally" };
 // Revising rebuilds the asset with the discussion's content.
@@ -32,6 +35,8 @@ export default async function AssetPage({ params }: { params: Promise<{ id: stri
       </div>
       <AssetToolbar companyId={company.id} discussionId={did} assetId={asset.id} title={asset.title} kind={kind.label} version={asset.version} pages={asset.content.pages.length} slides={kind.format === "slides"} revisions={asset.revisions}
         share={
+          <>
+          <ClientBranding companyId={company.id} name={company.name} color={company.brandColor} logoUrl={company.brandLogoUrl} websiteLogo={company.logoUrl} />
           <ShareAsset
             companyId={company.id}
             discussionId={did}
@@ -40,11 +45,12 @@ export default async function AssetPage({ params }: { params: Promise<{ id: stri
             cc={RALLY_CC()}
             shares={shares.map((s) => ({ id: s.id, recipients: s.recipients, note: s.note, version: s.version, sentAt: s.createdAt.toISOString(), views: s.views, firstViewedAt: s.firstViewedAt?.toISOString() ?? null, revoked: Boolean(s.revokedAt) }))}
           />
+          </>
         }
       />
       <div className="pb-8">
         <FitToWidth width={PAGE_SIZES[kind.format].w}>
-          <AssetView content={asset.content} format={kind.format} />
+          <AssetView content={asset.content} format={kind.format} brand={blendBrand(clientBrand(company))} />
         </FitToWidth>
       </div>
     </div>

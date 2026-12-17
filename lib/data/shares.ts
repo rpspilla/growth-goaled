@@ -7,6 +7,7 @@ import { track } from "@/lib/events";
 import { sendRallyEmail } from "@/lib/email";
 import { ASSET_KINDS } from "@/lib/assets";
 import { getAsset } from "./assets";
+import { clientBrand } from "./company-site";
 
 /**
  * Sharing an asset from Rally (Dec 17, 2026): to any email addresses, as a frozen copy behind an
@@ -57,7 +58,7 @@ ${p.note ? `<blockquote style="margin:14px 0;padding:10px 16px;border-left:3px s
 /** Shares the asset as it is now with each address; one link for all of them. */
 export async function shareAsset(
   user: Staff,
-  company: Pick<Company, "id" | "name">,
+  company: Pick<Company, "id" | "name"> & Partial<Pick<Company, "brandColor" | "brandLogoUrl" | "logoUrl">>,
   discussionId: string,
   assetId: string,
   input: { recipients: string; note?: string | null },
@@ -75,7 +76,7 @@ export async function shareAsset(
   const from = user.name || user.email;
   const [row] = await db
     .insert(schema.assetShares)
-    .values({ assetId: asset.id, tokenHash: hash(token), recipients: emails, note, kind: asset.kind, title: asset.title, content: asset.content, version: asset.version, sentBy: user.id, sentByName: from })
+    .values({ assetId: asset.id, tokenHash: hash(token), recipients: emails, note, kind: asset.kind, title: asset.title, content: asset.content, version: asset.version, brand: clientBrand({ name: company.name, brandColor: company.brandColor ?? null, brandLogoUrl: company.brandLogoUrl ?? null, logoUrl: company.logoUrl ?? null }), sentBy: user.id, sentByName: from })
     .returning({ id: schema.assetShares.id });
   const url = shareUrl(appUrl, token);
   const msg = shareEmail({ from, company: company.name, title: asset.title, kind: ASSET_KINDS[asset.kind].label, note, url });

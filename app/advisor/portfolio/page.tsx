@@ -10,6 +10,7 @@ import { DeleteCompany } from "@/components/advisor/DeleteCompany";
 import { InviteFounderForm, ResendInviteButton } from "./InviteForms";
 import { CompanyLogo } from "@/components/brand/CompanyLogo";
 import { EditableCell } from "./EditableCell";
+import { AddCompany } from "./AddCompany";
 import { ENGAGEMENT_TYPES, FOUNDING_YEAR_OPTIONS, STAGE_OPTIONS, foundingYearRank, formatEquity, portfolioTotals, retainerAmount, stageLabel } from "@/lib/portfolio-fields";
 import { PortfolioTable } from "./PortfolioTable";
 
@@ -37,10 +38,13 @@ export default async function PortfolioPage() {
 
   return (
     <div className="px-4 sm:px-8 py-8 w-full space-y-6">
-      <PageHeader
-        title="Portfolio overview"
-        subtitle={user.role === "admin" ? "Every company on Growth Goaled." : "Companies assigned to you."}
-      />
+      <div className="flex items-start justify-between gap-4 flex-wrap">
+        <PageHeader
+          title="Portfolio overview"
+          subtitle={user.role === "admin" ? "Every company on Growth Goaled." : "Companies assigned to you."}
+        />
+        <AddCompany />
+      </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
@@ -78,7 +82,7 @@ export default async function PortfolioPage() {
 
       <div className="rounded-xl border overflow-x-auto" style={card}>
         <PortfolioTable
-          empty={<div className="px-5 py-6 text-sm" style={{ color: "var(--muted-foreground)" }}>No companies yet. Invite a founder or claim one from the Unassigned queue.</div>}
+          empty={<div className="px-5 py-6 text-sm" style={{ color: "var(--muted-foreground)" }}>No companies yet. Add one, invite a founder, or claim one from the Unassigned queue.</div>}
           rows={rows.map((r) => {
           const cell = { companyId: r.id, readOnly: r.isSample };
           return {

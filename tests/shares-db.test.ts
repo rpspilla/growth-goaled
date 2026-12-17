@@ -37,7 +37,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   for (const t of [schema.advisorDiscussions, schema.events, schema.companies, schema.users]) await db().delete(t);
   [ryan] = (await db().insert(schema.users).values({ email: "ryan@growthgoaled.com", authUserId: "r", role: "admin", name: "Ryan Spillane" }).returning()) as [User];
-  [co, other] = (await db().insert(schema.companies).values([{ name: "Acme", advisorId: ryan.id }, { name: "Other", advisorId: ryan.id }]).returning()) as [Company, Company];
+  [co, other] = (await db().insert(schema.companies).values([{ name: "Acme", advisorId: ryan.id, brandColor: "#1f6feb", logoUrl: "https://acme.com/logo.png" }, { name: "Other", advisorId: ryan.id }]).returning()) as [Company, Company];
 });
 
 describe("sharing an asset", () => {
@@ -54,6 +54,7 @@ describe("sharing an asset", () => {
     // Later revisions don't change what was shared.
     await reviseAsset(ryan, co, d, asset.id, "Lead with retention");
     const opened = (await openShare(token))!;
+    expect(opened.brand).toEqual({ name: "Acme", color: "#1f6feb", logoUrl: "https://acme.com/logo.png" });
     expect(opened.content.pages[0]!.headline).toBe("Test mode one-pager for Acme.");
     expect(opened).toMatchObject({ version: 1, note: "Here's the summary.", sentByName: "Ryan Spillane" });
     await openShare(token);
