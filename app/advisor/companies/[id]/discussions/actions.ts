@@ -1,5 +1,6 @@
 "use server";
 
+import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -16,6 +17,9 @@ import {
   sendDiscussionMessage,
   type Result,
 } from "@/lib/data/discussions";
+import { draftFromDiscussion, saveFromDiscussion } from "@/lib/data/brain-from-discussion";
+import { detectConflicts } from "@/lib/data/cro";
+import type { BrainDraft } from "@/lib/ai/brain-draft";
 
 /** Advisor discussions (Dec 17, 2026): advisor-only. Every action checks the advisor manages the company. */
 
@@ -98,4 +102,30 @@ export async function deleteDiscussionAction(companyId: string, discussionId: st
   if (ctx) await deleteDiscussion(ctx.company, discussionId);
   revalidatePath(path(companyId));
   redirect(path(companyId));
+}
+
+// ---------------------------------------------------------------------------
+// Add to CRO Brain (Dec 17, 2026)
+// ---------------------------------------------------------------------------
+
+export async function draftBrainAction(companyId: string, discussionId: string, messageId: string): Promise<Result<{ draft: BrainDraft }>> {
+  const ctx = await managed(companyId, discussionId);
+  if (!ctx || !uuid.safeParse(messageId).success) return NOT_FOUND;
+  return draftFromDiscussion(ctx.user, ctx.company, discussionId, messageId);
+}
+
+const brainInput = z.object({ type: z.string().max(40), title: z.string().max(400), content: z.string().max(10_000), expertise: z.array(z.string().max(60)).max(10), tags: z.array(z.string().max(60)).max(10) });
+
+export async function saveBrainAction(companyId: string, discussionId: string, messageId: string, input: z.infer<typeof brainInput>): Promise<Result<{ id: string; status: string }>> {
+  const ctx = await managed(companyId, discussionId);
+  if (!ctx || !uuid.safeParse(messageId).success) return NOT_FOUND;
+  const parsed = brainInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Check the record and try again." };
+  const r = await saveFromDiscussion(ctx.user, ctx.company, discussionId, messageId, parsed.data);
+  if (r.ok) {
+    if (r.status === "validated") after(() => detectConflicts(r.id).catch((err) => console.error("[brain] Conflict check failed", err)));
+    revalidatePath(path(companyId, discussionId));
+    revalidatePath("/advisor/intelligence");
+  }
+  return r;
 }

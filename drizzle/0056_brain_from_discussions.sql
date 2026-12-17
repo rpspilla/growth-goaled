@@ -1,0 +1,2 @@
+ALTER TABLE "cro_intelligence" ADD COLUMN "from_discussion_message_id" uuid;--> statement-breakpoint
+ALTER TABLE "cro_intelligence" ADD CONSTRAINT "cro_intelligence_from_discussion_message_id_advisor_discussion_messages_id_fk" FOREIGN KEY ("from_discussion_message_id") REFERENCES "public"."advisor_discussion_messages"("id") ON DELETE set null ON UPDATE no action;
