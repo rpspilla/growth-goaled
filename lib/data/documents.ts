@@ -131,7 +131,7 @@ async function readBlob(url: string): Promise<Buffer> {
 }
 
 /** Each worksheet's rows, using each cell's displayed text. */
-async function spreadsheetRows(bytes: Buffer): Promise<{ name: string; rows: string[][] }[]> {
+export async function spreadsheetRows(bytes: Buffer): Promise<{ name: string; rows: string[][] }[]> {
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(bytes as unknown as ArrayBuffer);
   const sheets: { name: string; rows: string[][] }[] = [];
@@ -147,7 +147,7 @@ async function spreadsheetRows(bytes: Buffer): Promise<{ name: string; rows: str
   return sheets;
 }
 
-const toCsv = (sheets: { name: string; rows: string[][] }[]) => {
+export const toCsv = (sheets: { name: string; rows: string[][] }[]) => {
   const quote = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
   return sheets
     .filter((s) => s.rows.length)

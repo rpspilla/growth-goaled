@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { after } from "next/server";
-import { MessagesSquare, Mic } from "lucide-react";
+import { FileText, Lock, MessagesSquare, Mic } from "lucide-react";
 import { ActionForm } from "@/components/advisor/ActionForm";
 import { CallUpload } from "@/components/workspace/CallUpload";
 import { AutoRefresh } from "@/components/workspace/Controls";
@@ -10,6 +10,8 @@ import { claimRecentBriefs, listBriefs, listCalls, writeBrief } from "@/lib/data
 import { voiceConfigured } from "@/lib/ai/voice";
 import { companyContext } from "../context";
 import { startConversationAction, uploadCallAction } from "../workspace-actions";
+import { listDiscussions } from "@/lib/data/discussions";
+import { startDiscussionAction } from "../discussions/actions";
 
 export const metadata = { title: "Rally" };
 // Uploaded calls are transcribed and briefed after the upload action responds, within this budget.
@@ -29,7 +31,7 @@ export default async function RallyPage({ params }: { params: Promise<{ id: stri
   const { company } = await companyContext((await params).id);
   const claimed = await claimRecentBriefs(company);
   if (claimed.length) after(() => Promise.all(claimed.map((id) => writeBrief(id))));
-  const [conversations, calls, briefs] = await Promise.all([listConversations(company, 50), listCalls(company), listBriefs(company, 100)]);
+  const [conversations, calls, briefs, discussions] = await Promise.all([listConversations(company, 50), listCalls(company), listBriefs(company, 100), listDiscussions(company)]);
   const byConversation = new Map(briefs.filter((b) => b.conversationId).map((b) => [b.conversationId!, b]));
   const byCall = new Map(briefs.filter((b) => b.callId).map((b) => [b.callId!, b]));
   const base = `/advisor/companies/${company.id}`;
@@ -77,6 +79,11 @@ export default async function RallyPage({ params }: { params: Promise<{ id: stri
           <p className="text-sm mt-1" style={muted}>Every conversation with {company.name}, newest first. Each one gets an Advisor Brief: what was learned, what to clarify, where you can help, and what to do next.</p>
         </div>
         <div className="flex items-start gap-3 flex-wrap">
+          <form action={startDiscussionAction.bind(null, company.id)}>
+            <button type="submit" className="btn btn-primary btn-sm" title="Drop in a file, link or text and discuss it with Rally. Only advisors see it.">
+              <FileText size={16} aria-hidden /> Discuss content
+            </button>
+          </form>
           <details className="relative">
             <summary className="btn btn-secondary btn-sm cursor-pointer list-none">
               <MessagesSquare size={16} aria-hidden /> New conversation
@@ -91,6 +98,25 @@ export default async function RallyPage({ params }: { params: Promise<{ id: stri
           <CallUpload companyId={company.id} transcription={voiceConfigured()} save={uploadCallAction.bind(null, company.id)} />
         </div>
       </header>
+
+      {discussions.length > 0 && (
+        <section aria-labelledby="discussions-h" className="space-y-2">
+          <h2 id="discussions-h" className="text-sm font-semibold flex items-center gap-1.5" style={fg}>
+            <Lock size={14} aria-hidden /> Your discussions with Rally <span className="font-normal" style={muted}>· only advisors see these</span>
+          </h2>
+          <ol aria-label="Advisor discussions" className="surface divide-y" style={{ borderColor: "var(--border)" }}>
+            {discussions.map((d) => (
+              <li key={d.id} className="p-4 flex gap-4 items-baseline" style={{ borderColor: "var(--border)" }}>
+                <FileText size={16} className="shrink-0 self-center" style={muted} aria-hidden />
+                <Link href={`${base}/discussions/${d.id}`} className="font-semibold link flex-1 min-w-0 truncate">
+                  {d.title}
+                </Link>
+                <span className="text-xs shrink-0" style={muted}>{day(d.updatedAt)}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
 
       {rows.length === 0 ? (
         <div className="surface p-6 text-sm" style={muted}>
