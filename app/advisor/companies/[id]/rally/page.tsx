@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { after } from "next/server";
-import { FileText, Lock, MessagesSquare, Mic } from "lucide-react";
+import { Lock, MessagesSquare, Mic, Sparkles } from "lucide-react";
 import { ActionForm } from "@/components/advisor/ActionForm";
 import { CallUpload } from "@/components/workspace/CallUpload";
 import { AutoRefresh } from "@/components/workspace/Controls";
@@ -12,6 +12,7 @@ import { companyContext } from "../context";
 import { startConversationAction, uploadCallAction } from "../workspace-actions";
 import { listDiscussions } from "@/lib/data/discussions";
 import { startDiscussionAction } from "../discussions/actions";
+import { DiscussionList } from "../discussions/DiscussionList";
 
 export const metadata = { title: "Rally" };
 // Uploaded calls are transcribed and briefed after the upload action responds, within this budget.
@@ -80,8 +81,8 @@ export default async function RallyPage({ params }: { params: Promise<{ id: stri
         </div>
         <div className="flex items-start gap-3 flex-wrap">
           <form action={startDiscussionAction.bind(null, company.id)}>
-            <button type="submit" className="btn btn-primary btn-sm" title="Drop in a file, link or text and discuss it with Rally. Only advisors see it.">
-              <FileText size={16} aria-hidden /> Discuss content
+            <button type="submit" className="btn btn-primary btn-sm" title="Work through a question with Rally: drop in files, links or text, discuss them, and build one-pagers, documents, slides or proposals. Only advisors see it.">
+              <Sparkles size={16} aria-hidden /> Strategize
             </button>
           </form>
           <details className="relative">
@@ -102,19 +103,9 @@ export default async function RallyPage({ params }: { params: Promise<{ id: stri
       {discussions.length > 0 && (
         <section aria-labelledby="discussions-h" className="space-y-2">
           <h2 id="discussions-h" className="text-sm font-semibold flex items-center gap-1.5" style={fg}>
-            <Lock size={14} aria-hidden /> Your discussions with Rally <span className="font-normal" style={muted}>· only advisors see these</span>
+            <Lock size={14} aria-hidden /> Strategize <span className="font-normal" style={muted}>· only advisors see these</span>
           </h2>
-          <ol aria-label="Advisor discussions" className="surface divide-y" style={{ borderColor: "var(--border)" }}>
-            {discussions.map((d) => (
-              <li key={d.id} className="p-4 flex gap-4 items-baseline" style={{ borderColor: "var(--border)" }}>
-                <FileText size={16} className="shrink-0 self-center" style={muted} aria-hidden />
-                <Link href={`${base}/discussions/${d.id}`} className="font-semibold link flex-1 min-w-0 truncate">
-                  {d.title}
-                </Link>
-                <span className="text-xs shrink-0" style={muted}>{day(d.updatedAt)}</span>
-              </li>
-            ))}
-          </ol>
+          <DiscussionList companyId={company.id} items={discussions.map((d) => ({ id: d.id, title: d.title, updatedAt: d.updatedAt.toISOString() }))} />
         </section>
       )}
 

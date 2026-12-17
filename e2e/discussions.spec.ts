@@ -17,7 +17,7 @@ test("advisor drops content into Rally and discusses it privately", async ({ bro
   await ctx.addCookies([{ name: "gg_e2e_user", value: "disc-adv@e2e.test", domain: "localhost", path: "/" }]);
   const page = await ctx.newPage();
   await page.goto(`/advisor/companies/${company}/rally`);
-  await page.getByRole("button", { name: "Discuss content" }).click();
+  await page.getByRole("button", { name: "Strategize" }).click();
   await expect(page).toHaveURL(/\/discussions\/[0-9a-f-]{36}$/);
   await expect(page.getByText(/Only advisors see this discussion/)).toBeVisible();
 
@@ -85,12 +85,24 @@ test("advisor drops content into Rally and discusses it privately", async ({ bro
   const convs = await db.query("select count(*)::int as n from conversations where company_id = $1", [company]);
   expect([docs.rows[0].n, convs.rows[0].n]).toEqual([0, 0]);
 
-  // Delete.
+  // Delete from the Rally list: one, then several at once.
+  for (let i = 0; i < 3; i++) {
+    await page.getByRole("button", { name: "Strategize" }).click();
+    await expect(page).toHaveURL(/\/discussions\/[0-9a-f-]{36}$/);
+    await page.goto(`/advisor/companies/${company}/rally`);
+  }
+  const list = page.getByRole("list", { name: "Advisor discussions" });
+  await expect(list.getByRole("listitem")).toHaveCount(4);
   page.once("dialog", (d) => d.accept());
-  await page.goto(url);
-  await page.getByRole("button", { name: "Delete discussion" }).click();
-  await expect(page).toHaveURL(new RegExp(`/advisor/companies/${company}/rally$`));
+  await list.getByRole("button", { name: "Delete NRR after the price change" }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(3);
+  await expect(list).not.toContainText("NRR after the price change");
+  await page.getByLabel("Select all discussions").check();
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Delete 3 selected" }).click();
   await expect(page.getByRole("list", { name: "Advisor discussions" })).toHaveCount(0);
+  const left = await db.query("select count(*)::int as n from advisor_discussions where company_id = $1", [company]);
+  expect(left.rows[0].n).toBe(0);
   await db.end();
   await ctx.close();
   await founder.close();
