@@ -1,8 +1,9 @@
+import { usableBrandColor } from "./brand-blend";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
 /** What a company's own website says about it: its logo and a one-line description. */
-export type SiteProfile = { logoUrl: string | null; about: string | null };
+export type SiteProfile = { logoUrl: string | null; about: string | null; brandColor?: string | null };
 
 const MAX_HTML_BYTES = 600_000;
 const TIMEOUT_MS = 5_000;
@@ -81,7 +82,9 @@ export function parseSiteProfile(html: string, base: URL): SiteProfile {
   } catch {
     logoUrl = null;
   }
-  return { logoUrl, about };
+  // The site's declared theme colour, when it's a real brand colour (Dec 17, 2026)
+  const brandColor = usableBrandColor(meta("theme-color") ?? meta("msapplication-tilecolor"));
+  return { logoUrl, about, brandColor };
 }
 
 /** Fetches the home page (public addresses only, a few redirects, size and time capped) and reads its profile. */

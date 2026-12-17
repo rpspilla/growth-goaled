@@ -6,7 +6,7 @@ import { requireRole } from "@/lib/auth/session";
 import { createInvite, inviteInput, resendInvite, revokeInvite, type InviteResult } from "@/lib/data/invites";
 import { deleteCompany, type DeleteCompanyResult } from "@/lib/data/delete-company";
 import { getManagedCompany } from "@/lib/data/companies";
-import { savePortfolioField, type FieldResult } from "@/lib/data/portfolio-fields";
+import { addPortfolioCompany, savePortfolioField, type FieldResult } from "@/lib/data/portfolio-fields";
 import { isPortfolioField } from "@/lib/portfolio-fields";
 
 export type InviteFormState = { result?: InviteResult; email?: string };
@@ -59,4 +59,12 @@ export async function savePortfolioFieldAction(companyId: string, field: string,
     revalidatePath(`/advisor/companies/${company.id}`, "layout");
   }
   return result;
+}
+
+/** Adds a company to the portfolio without a founder email (Dec 17, 2026). */
+export async function addCompanyAction(input: { name: string; website?: string; stage?: string }): Promise<FieldResult & { id?: string }> {
+  const user = await requireRole(["advisor", "admin"]);
+  const r = await addPortfolioCompany(user, { name: String(input?.name ?? ""), website: input?.website ? String(input.website) : null, stage: input?.stage ? String(input.stage) : null });
+  if (r.ok) revalidatePath("/advisor/portfolio");
+  return r;
 }

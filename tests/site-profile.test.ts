@@ -26,10 +26,10 @@ describe("parseSiteProfile", () => {
       <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
       <meta name="description" content="Fasten Health &amp; you: one place for all your medical records.">
       <meta property="og:description" content="Ignored when a description exists"></head></html>`;
-    expect(parseSiteProfile(html, base)).toEqual({ logoUrl: "https://fastenhealth.com/apple-touch-icon.png", about: "Fasten Health & you: one place for all your medical records." });
+    expect(parseSiteProfile(html, base)).toEqual({ brandColor: null, logoUrl: "https://fastenhealth.com/apple-touch-icon.png", about: "Fasten Health & you: one place for all your medical records." });
   });
   it("falls back to og:description and /favicon.ico", () => {
-    expect(parseSiteProfile(`<meta content='We sell widgets' property='og:description'>`, base)).toEqual({ logoUrl: "https://fastenhealth.com/favicon.ico", about: "We sell widgets" });
+    expect(parseSiteProfile(`<meta content='We sell widgets' property='og:description'>`, base)).toEqual({ brandColor: null, logoUrl: "https://fastenhealth.com/favicon.ico", about: "We sell widgets" });
   });
   it("ignores non-web icon links", () => {
     expect(parseSiteProfile(`<link rel="icon" href="javascript:alert(1)">`, base).logoUrl).toBeNull();

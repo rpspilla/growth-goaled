@@ -8,7 +8,7 @@ const fg = { color: "var(--foreground)" };
 const muted = { color: "var(--muted-foreground)" };
 
 /** Title, Save as PDF (the browser's print to PDF, page size set by the asset), revise and delete. */
-export function AssetToolbar({ companyId, discussionId, assetId, title, kind, version, pages, slides, revisions }: { companyId: string; discussionId: string; assetId: string; title: string; kind: string; version: number; pages: number; slides: boolean; revisions: string[] }) {
+export function AssetToolbar({ companyId, discussionId, assetId, title, kind, version, pages, slides, revisions, share }: { companyId: string; discussionId: string; assetId: string; title: string; kind: string; version: number; pages: number; slides: boolean; revisions: string[]; share?: React.ReactNode }) {
   const [change, setChange] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [revising, start] = useTransition();
@@ -31,10 +31,11 @@ export function AssetToolbar({ companyId, discussionId, assetId, title, kind, ve
           <h1 className="font-display text-3xl" style={fg}>{title}</h1>
           <p className="text-xs mt-1" style={muted}>
             {kind} · {pages} {slides ? (pages === 1 ? "slide" : "slides") : pages === 1 ? "page" : "pages"}
-            {version > 1 ? ` · version ${version}` : ""} · only advisors see this until you share the PDF
+            {version > 1 ? ` · version ${version}` : ""} · only advisors see this until you share it
           </p>
         </div>
         <div className="flex gap-2">
+          {share}
           <button type="button" className="btn btn-primary btn-sm" onClick={() => window.print()}>
             <Printer size={16} aria-hidden /> Save as PDF
           </button>

@@ -11,6 +11,7 @@ vi.mock("@/lib/db", async () => {
 vi.mock("@/lib/email", async (original) => ({
   ...(await original<typeof import("@/lib/email")>()),
   sendEmail: async (m: { to: string; subject: string; text: string; html: string }) => (h.sent.push(m), { sent: true }),
+  sendRallyEmail: async (m: { to: string; subject: string; text: string; html: string }) => (h.sent.push(m), { sent: true }),
 }));
 
 import { schema } from "@/lib/db";

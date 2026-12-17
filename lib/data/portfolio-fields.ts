@@ -5,7 +5,8 @@ import type { Company, User } from "@/lib/db/schema";
 import { track } from "@/lib/events";
 import { saveIntakeAnswer } from "@/lib/data/intake";
 import { recordValue } from "@/lib/data/primary-metrics";
-import { isEngagementType, parseAmount, parseEquity, parseGrowth, parseText, type PortfolioField } from "@/lib/portfolio-fields";
+import { STAGE_OPTIONS, isEngagementType, parseAmount, parseEquity, parseGrowth, parseText, type PortfolioField } from "@/lib/portfolio-fields";
+import { siteUrl } from "@/lib/site-profile";
 
 export type FieldResult = { ok: true } | { ok: false; error: string };
 
@@ -75,4 +76,21 @@ export async function savePortfolioField(user: User, company: Company, field: Po
 
 async function update(company: Company, set: Partial<typeof schema.companies.$inferInsert>) {
   await db.update(schema.companies).set(set).where(eq(schema.companies.id, company.id));
+}
+
+/**
+ * Adds a company to the advisor's portfolio by hand (Dec 17, 2026): no founder email needed. The
+ * founder can be invited later; the logo is read from the website the first time it's opened.
+ */
+export async function addPortfolioCompany(user: User, input: { name: string; website?: string | null; stage?: string | null }): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const name = input.name.trim().replace(/\s+/g, " ").slice(0, 120);
+  if (!name) return { ok: false, error: "Give the company a name." };
+  const website = input.website?.trim().slice(0, 300) || null;
+  if (website && !siteUrl(website)) return { ok: false, error: "That website doesn't look right. Use an address like acme.com." };
+  const stage = input.stage?.trim() || null;
+  if (stage && !STAGE_OPTIONS.some((o) => o.value === stage)) return { ok: false, error: "Choose a stage from the list." };
+  const [row] = await db.insert(schema.companies).values({ name, website, stage, advisorId: user.id }).returning({ id: schema.companies.id });
+  if (stage) await saveIntakeAnswer(user, (await db.select().from(schema.companies).where(eq(schema.companies.id, row!.id)))[0]!, "company", "stage", stage);
+  await track("portfolio_company_added", { userId: user.id, companyId: row!.id });
+  return { ok: true, id: row!.id };
 }

@@ -11,7 +11,7 @@ vi.mock("@/lib/db", async () => {
 
 import { schema } from "@/lib/db";
 import type { Company, User } from "@/lib/db/schema";
-import { savePortfolioField } from "@/lib/data/portfolio-fields";
+import { addPortfolioCompany, savePortfolioField } from "@/lib/data/portfolio-fields";
 import { portfolioRows } from "@/lib/data/portfolio";
 
 type DB = typeof import("@/lib/db").db;
@@ -104,5 +104,15 @@ describe("portfolio inline edits", () => {
     expect(await save("arr", "")).toMatchObject({ ok: false });
     expect(await save("funding", "a lot")).toMatchObject({ ok: false });
     expect(await fresh()).toMatchObject({ stage: null, engagementType: null, equityValue: null, funding: null });
+  });
+
+  it("adds a company by hand, with no founder email", async () => {
+    const r = await addPortfolioCompany(advisor, { name: "  Hand   Added Co ", website: "handadded.com", stage: "Seed" });
+    expect(r).toMatchObject({ ok: true });
+    const [c] = await db().select().from(schema.companies).where(eq(schema.companies.id, (r as { id: string }).id));
+    expect(c).toMatchObject({ name: "Hand Added Co", website: "handadded.com", stage: "Seed", advisorId: advisor.id });
+    expect(await addPortfolioCompany(advisor, { name: "" })).toMatchObject({ ok: false });
+    expect(await addPortfolioCompany(advisor, { name: "X", website: "not a site" })).toMatchObject({ ok: false });
+    expect(await addPortfolioCompany(advisor, { name: "X", stage: "Series Z" })).toMatchObject({ ok: false });
   });
 });
