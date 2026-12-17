@@ -174,6 +174,34 @@ export function publicLink(raw: string): URL | null {
   return url;
 }
 
+/** Most links Rally opens from one message. */
+export const MAX_MESSAGE_LINKS = 3;
+
+/**
+ * The web links typed into a message, in order, without the punctuation that ends a sentence
+ * ("see https://acme.com/overview." → https://acme.com/overview), each once.
+ */
+export function messageLinks(text: string, max = MAX_MESSAGE_LINKS): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(/https?:\/\/[^\s<>"'`]+/gi)) {
+    let link = m[0];
+    // Drop trailing sentence punctuation, and a closing bracket that has no opening one in the link.
+    for (;;) {
+      const trimmed = link.replace(/[.,;:!?'"*_]+$/, "");
+      const close = trimmed.match(/[)\]}]$/)?.[0];
+      const open = close ? { ")": "(", "]": "[", "}": "{" }[close]! : null;
+      const unbalanced = close && trimmed.split(open!).length <= trimmed.split(close).length - 1;
+      const next = unbalanced ? trimmed.slice(0, -1) : trimmed;
+      if (next === link) break;
+      link = next;
+    }
+    const key = link.replace(/\/$/, "").toLowerCase();
+    if (!out.some((o) => o.replace(/\/$/, "").toLowerCase() === key)) out.push(link);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
 /** A short title for a new discussion from what started it. */
 export function discussionTitle(seed: string): string {
   const line = seed.replace(/\s+/g, " ").trim();
