@@ -22,6 +22,7 @@ import { draftFromDiscussion, saveFromDiscussion } from "@/lib/data/brain-from-d
 import { detectConflicts } from "@/lib/data/cro";
 import type { BrainDraft } from "@/lib/ai/brain-draft";
 import { createAsset, deleteAsset, reviseAsset } from "@/lib/data/assets";
+import { revokeShare, shareAsset } from "@/lib/data/shares";
 
 /** Advisor discussions (Dec 17, 2026): advisor-only. Every action checks the advisor manages the company. */
 
@@ -177,4 +178,24 @@ export async function deleteAssetAction(companyId: string, discussionId: string,
   if (ctx && uuid.safeParse(assetId).success) await deleteAsset(ctx.company, discussionId, assetId);
   revalidatePath(path(companyId, discussionId));
   redirect(path(companyId, discussionId));
+}
+
+// ---------------------------------------------------------------------------
+// Share from Rally (Dec 17, 2026)
+// ---------------------------------------------------------------------------
+
+export async function shareAssetAction(companyId: string, discussionId: string, assetId: string, input: { recipients: string; note?: string }): Promise<Result<{ sent: string[]; failed: string[]; url: string }>> {
+  const ctx = await managed(companyId, discussionId);
+  if (!ctx || !uuid.safeParse(assetId).success) return NOT_FOUND;
+  const r = await shareAsset(ctx.user, ctx.company, discussionId, assetId, { recipients: String(input?.recipients ?? "").slice(0, 4000), note: input?.note ? String(input.note) : null }, process.env.APP_URL ?? "https://app.growthgoaled.com");
+  if (r.ok) revalidatePath(`${path(companyId, discussionId)}/assets/${assetId}`);
+  return r.ok ? { ok: true, sent: r.sent, failed: r.failed, url: r.url } : r;
+}
+
+export async function revokeShareAction(companyId: string, discussionId: string, assetId: string, shareId: string): Promise<Result> {
+  const ctx = await managed(companyId, discussionId);
+  if (!ctx || !uuid.safeParse(assetId).success || !uuid.safeParse(shareId).success) return NOT_FOUND;
+  if (!(await revokeShare(ctx.company, discussionId, assetId, shareId))) return { ok: false, error: "That link was already turned off." };
+  revalidatePath(`${path(companyId, discussionId)}/assets/${assetId}`);
+  return { ok: true };
 }

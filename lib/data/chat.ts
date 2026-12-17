@@ -9,7 +9,7 @@ import { characteristics, chatContext } from "@/lib/chat/context";
 import { CHAT_METHODOLOGY_VERSION, getChatTopic } from "@/lib/chat/topics";
 import { track } from "@/lib/events";
 import { registerDocument } from "./documents";
-import { sendEmail } from "@/lib/email";
+import { sendRallyEmail } from "@/lib/email";
 import { intelligenceFor, publishedCro } from "./cro";
 import { impactFrom, type DecisionImpact } from "@/lib/decision-impact";
 import { impactTurn } from "@/lib/ai/impact";
@@ -421,7 +421,7 @@ export async function postAdvisorNote(advisor: Pick<User, "id" | "name" | "email
     const who = advisor.name?.trim() || "Your Growth Goaled advisor";
     const url = `${appUrl.replace(/\/$/, "")}/chat/${conversation.id}`;
     for (const f of founders) {
-      await sendEmail(advisorNoteEmail({ to: f.email, name: f.name, who, title: conversation.title, note: text, url }));
+      await sendRallyEmail({ ...advisorNoteEmail({ to: f.email, name: f.name, who, title: conversation.title, note: text, url }), replyTo: advisor.email });
     }
   }
   return { ok: true };
@@ -434,8 +434,8 @@ export function advisorNoteEmail(p: { to: string; name: string | null; who: stri
   return {
     to: p.to,
     subject: `${p.who} added a note: ${p.title.slice(0, 80)}`,
-    text: `${first ? `Hi ${first},\n\n` : ""}${p.who} added a note to your conversation "${p.title}":\n\n${excerpt}\n\nReply or keep going with your CRO: ${p.url}`,
-    html: `<div style="font-family:Inter,Arial,sans-serif;color:#0D1B2A;max-width:520px">${first ? `<p style="font-size:15px">Hi ${esc(first)},</p>` : ""}<p style="font-size:15px"><strong>${esc(p.who)}</strong> added a note to your conversation <strong>${esc(p.title)}</strong>:</p><blockquote style="margin:12px 0;padding:8px 14px;border-left:3px solid #155A3C;font-size:15px;white-space:pre-wrap">${esc(excerpt)}</blockquote><p><a href="${esc(p.url)}" style="display:inline-block;background:#155A3C;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">Open the conversation</a></p></div>`,
+    text: `${first ? `Hi ${first},\n\n` : ""}${p.who} added a note to your conversation "${p.title}":\n\n${excerpt}\n\nReply or keep going with your CRO: ${p.url}\n\nSent from Rally by Growth Goaled · growthgoaled.com`,
+    html: `<div style="font-family:Inter,Arial,sans-serif;color:#0D1B2A;max-width:520px">${first ? `<p style="font-size:15px">Hi ${esc(first)},</p>` : ""}<p style="font-size:15px"><strong>${esc(p.who)}</strong> added a note to your conversation <strong>${esc(p.title)}</strong>:</p><blockquote style="margin:12px 0;padding:8px 14px;border-left:3px solid #155A3C;font-size:15px;white-space:pre-wrap">${esc(excerpt)}</blockquote><p><a href="${esc(p.url)}" style="display:inline-block;background:#155A3C;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">Open the conversation</a></p><p style="font-size:12px;color:#64748B">Sent from Rally by Growth Goaled · <a href="https://www.growthgoaled.com" style="color:#64748B">growthgoaled.com</a></p></div>`,
   };
 }
 

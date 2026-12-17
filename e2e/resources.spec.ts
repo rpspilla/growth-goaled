@@ -59,6 +59,42 @@ test("advisor uses the library and builds branded assets from a discussion", asy
   await expect(page.getByText(/version 2/)).toBeVisible();
   await page.screenshot({ path: "test-results/one-pager.png", fullPage: true });
 
+  // Share it with any address; the link opens without signing in, frozen at this version, until turned off.
+  await page.getByRole("button", { name: "Share" }).click();
+  const dialog = page.getByRole("dialog", { name: "Share" });
+  await expect(dialog).toContainText("Sent from Rally by Growth Goaled, cc ryan.spillane@growthgoaled.com");
+  await dialog.getByLabel("Email addresses").fill("bill@example.com, not-an-email");
+  await dialog.getByRole("button", { name: "Send" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("not-an-email isn't an email address");
+  await dialog.getByLabel("Email addresses").fill("bill@example.com");
+  await dialog.getByLabel("Note").fill("Here's the one-pager we discussed.");
+  await dialog.getByRole("button", { name: "Send" }).click();
+  // (No email provider in tests: the link is shown to send by hand.)
+  await expect(dialog.getByRole("status")).toContainText("Couldn't email bill@example.com");
+  const link = await dialog.getByLabel("Share link").inputValue();
+  expect(link).toMatch(/\/share\/[A-Za-z0-9_-]{32}$/);
+  await dialog.getByRole("button", { name: "Done" }).click();
+
+  const outside = await browser.newContext({ viewport: { width: 1200, height: 900 } });
+  const op = await outside.newPage();
+  await op.goto(link.replace(/^https?:\/\/[^/]+/, ""));
+  await expect(op.getByText("One-pager shared by Lee Advisor from Rally")).toBeVisible();
+  await expect(op.getByText("Here's the one-pager we discussed.")).toBeVisible();
+  await expect(op.getByRole("article", { name: "Page 1 of 1" })).toContainText("Revised: Lead with retention");
+  await op.screenshot({ path: "test-results/shared.png", fullPage: true });
+
+  await page.reload();
+  await page.getByRole("button", { name: "Share" }).click();
+  await expect(dialog.getByRole("list", { name: "Shared so far" })).toContainText("bill@example.com");
+  await expect(dialog.getByRole("list", { name: "Shared so far" })).toContainText("opened 1 time");
+  page.once("dialog", (d) => d.accept());
+  await dialog.getByRole("button", { name: /^Turn off link/ }).click();
+  await expect(dialog.getByRole("list", { name: "Shared so far" })).toContainText("link turned off");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await op.reload();
+  await expect(op.getByText("One-pager shared by")).toHaveCount(0);
+  await outside.close();
+
   await page.getByRole("link", { name: "← Discussion" }).click();
   await create.getByRole("button", { name: "Slides" }).click();
   await create.getByRole("button", { name: "Build slides" }).click();

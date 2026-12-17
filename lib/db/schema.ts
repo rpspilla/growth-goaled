@@ -2157,3 +2157,32 @@ export const discussionAssets = pgTable(
   },
   (t) => [index("discussion_assets_discussion_idx").on(t.discussionId, t.createdAt)],
 );
+
+/**
+ * An asset shared from Rally by email (Dec 17, 2026): a frozen copy of the asset as it was when
+ * shared, opened by anyone with the link (the token is stored hashed), until it's revoked.
+ */
+export const assetShares = pgTable(
+  "asset_shares",
+  {
+    id: id(),
+    assetId: uuid("asset_id")
+      .notNull()
+      .references(() => discussionAssets.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull(),
+    recipients: text("recipients").array().notNull(),
+    note: text("note"),
+    kind: assetKind("kind").notNull(),
+    title: text("title").notNull(),
+    content: jsonb("content").$type<AssetContent>().notNull(),
+    version: integer("version").notNull(),
+    sentBy: uuid("sent_by").references(() => users.id, { onDelete: "set null" }),
+    sentByName: text("sent_by_name"),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    firstViewedAt: timestamp("first_viewed_at", { withTimezone: true }),
+    views: integer("views").notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("asset_shares_token_idx").on(t.tokenHash), index("asset_shares_asset_idx").on(t.assetId, t.createdAt)],
+);
+export type AssetShare = typeof assetShares.$inferSelect;
