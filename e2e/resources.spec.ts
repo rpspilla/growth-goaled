@@ -23,8 +23,28 @@ test("advisor uses the library and builds branded assets from a discussion", asy
   const proposals = page.getByRole("list", { name: "Proposals" });
   await expect(proposals).toContainText("E2E Standard Proposal");
   await expect(proposals).toContainText("Standard");
+  // Files dropped anywhere on the page open the form with them; ones it can't take are named.
+  const drop = async (files: { name: string; type: string; text: string }[]) => {
+    const dt = await page.evaluateHandle((fs) => {
+      const d = new DataTransfer();
+      for (const f of fs) d.items.add(new File([f.text], f.name, { type: f.type }));
+      return d;
+    }, files);
+    for (const type of ["dragenter", "dragover", "drop"]) await page.dispatchEvent("main", type, { dataTransfer: dt });
+  };
+  await drop([{ name: "Growth Diagnostic.pdf", type: "application/pdf", text: "%PDF-1.4" }]);
+  const form = page.getByRole("form", { name: "Add to the resource library" });
+  await expect(form.getByRole("list", { name: "Chosen files" })).toContainText("Growth Diagnostic.pdf");
+  await drop([{ name: "notes.pages", type: "application/x-iwork-pages-sffpages", text: "x" }, { name: "Playbook.docx", type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", text: "x" }]);
+  await expect(form.getByRole("alert")).toContainText("notes.pages");
+  await expect(form.getByRole("list", { name: "Chosen files" }).getByRole("listitem")).toHaveText([/Growth Diagnostic\.pdf/, /Playbook\.docx/]);
+  await form.getByRole("button", { name: "Remove Playbook.docx" }).click();
+  await expect(form.getByRole("list", { name: "Chosen files" }).getByRole("listitem")).toHaveCount(1);
+  await expect(form.getByRole("button", { name: "Add to library" })).toBeEnabled();
+  await page.screenshot({ path: "test-results/library-drop.png" });
+  await page.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "Add files" }).click();
-  await expect(page.getByRole("form", { name: "Add to the resource library" })).toBeVisible();
+  await expect(form).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
 
   // The brand guideline.
