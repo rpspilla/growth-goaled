@@ -21,7 +21,10 @@ const ADVISOR_NAV: { title: string; items: Item[] }[] = [
   },
   {
     title: "Growth Goaled",
-    items: [{ href: "/advisor/crm", label: "CRM" }],
+    items: [
+      { href: "/advisor/crm", label: "CRM" },
+      { href: "/advisor/resources", label: "Resource library" },
+    ],
   },
   {
     // The CROs behind the AI: their profiles and their intelligence (Nov 23, 2026)

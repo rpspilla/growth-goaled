@@ -7,6 +7,7 @@ import { RichReply } from "@/components/chat/RichReply";
 import { DISCUSSION_ACCEPT, MAX_SOURCES, discussionBlobPrefix, discussionContentType, discussionFileProblem, type DiscussionReading } from "@/lib/discussions";
 import {
   addFileAction,
+  addLibraryAction,
   addLinkAction,
   addTextAction,
   deleteDiscussionAction,
@@ -17,6 +18,7 @@ import {
 import { AddToBrain, type BrainAccess, type BrainState } from "./AddToBrain";
 
 export type SourceItem = { id: string; kind: "file" | "link" | "text"; name: string; url: string | null; size: number | null; reading: DiscussionReading | null; chars: number | null };
+export type LibraryItem = { id: string; title: string; category: string; isStandard: boolean };
 export type ThreadMessage = { id: string; role: "user" | "assistant"; content: string; author: string | null; at: string; brain: BrainState };
 
 const fg = { color: "var(--foreground)" };
@@ -48,7 +50,7 @@ type Pending = { key: string; name: string; state: "uploading" | "reading" | "fa
  * The discussion: content on the right (drop files anywhere, paste images, add links or text), the
  * conversation with Rally on the left. Rally reads all of the content with every answer.
  */
-export function DiscussionWorkspace({ companyId, companyName, discussionId, title, sources, messages, brain }: { companyId: string; companyName: string; discussionId: string; title: string; sources: SourceItem[]; messages: ThreadMessage[]; brain: BrainAccess }) {
+export function DiscussionWorkspace({ companyId, companyName, discussionId, title, sources, messages, brain, library, creator }: { companyId: string; companyName: string; discussionId: string; title: string; sources: SourceItem[]; messages: ThreadMessage[]; brain: BrainAccess; library: LibraryItem[]; creator?: React.ReactNode }) {
   const [pending, setPending] = useState<Pending[]>([]);
   const [dragging, setDragging] = useState(false);
   const [contentError, setContentError] = useState<string | null>(null);
@@ -120,6 +122,15 @@ export function DiscussionWorkspace({ companyId, companyName, discussionId, titl
         setPastedName("");
         setPasting(false);
       } else setContentError(r.error);
+    });
+  }
+
+  function addFromLibrary(id: string) {
+    if (!id) return;
+    setContentError(null);
+    startBusy(async () => {
+      const r = await addLibraryAction(companyId, discussionId, id);
+      if (!r.ok) setContentError(r.error);
     });
   }
 
@@ -311,8 +322,10 @@ export function DiscussionWorkspace({ companyId, companyName, discussionId, titl
           </form>
         </section>
 
+        <div className="space-y-4 lg:sticky lg:top-4">
+        {creator && <div className="surface p-4">{creator}</div>}
         {/* Content */}
-        <aside aria-label="Content" className="surface p-4 space-y-4 lg:sticky lg:top-4">
+        <aside aria-label="Content" className="surface p-4 space-y-4">
           <div className="flex items-baseline justify-between">
             <h2 className="text-sm font-semibold" style={fg}>Content</h2>
             <span className="text-xs" style={muted}>
@@ -351,6 +364,23 @@ export function DiscussionWorkspace({ companyId, companyName, discussionId, titl
               Add
             </button>
           </form>
+
+          <select
+            aria-label="Add from the resource library"
+            className="field w-full text-sm"
+            value=""
+            disabled={full || busy}
+            onChange={(e) => addFromLibrary(e.target.value)}
+          >
+            <option value="">Add from the resource library…</option>
+            <option value="brand">Growth Goaled brand guideline</option>
+            {library.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.isStandard ? "★ " : ""}
+                {r.title}
+              </option>
+            ))}
+          </select>
 
           {pasting ? (
             <form onSubmit={addPasted} className="space-y-2">
@@ -428,6 +458,7 @@ export function DiscussionWorkspace({ companyId, companyName, discussionId, titl
             Rally reads all of this with every answer. Only advisors see it.
           </p>
         </aside>
+        </div>
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { AdvisorTask, DataRequest } from "@/lib/plan-requests";
 import type { DecisionImpact } from "@/lib/decision-impact";
+import type { AssetContent } from "@/lib/assets";
 import {
   type AnyPgColumn,
   boolean,
@@ -2100,4 +2101,59 @@ export const advisorDiscussionMessages = pgTable(
     ...timestamps,
   },
   (t) => [index("advisor_discussion_messages_discussion_idx").on(t.discussionId, t.createdAt)],
+);
+
+// ---------------------------------------------------------------------------
+// Resource library (Dec 17, 2026): Growth Goaled's own proposals, templates, brand assets and
+// guidelines, shared by advisors and admins, so client work is built consistently. Files are private
+// (resources/ blob prefix) and never shown to founders. One file per category can be the standard.
+// ---------------------------------------------------------------------------
+
+export const resourceCategory = pgEnum("resource_category", ["proposal", "template", "brand_asset", "guideline"]);
+
+export const resources = pgTable(
+  "resources",
+  {
+    id: id(),
+    category: resourceCategory("category").notNull(),
+    title: text("title").notNull(),
+    description: text("description"),
+    blobUrl: text("blob_url").notNull(),
+    filename: text("filename").notNull(),
+    mime: text("mime").notNull(),
+    size: integer("size").notNull(),
+    // The one to start from in this category (e.g. the standard proposal)
+    isStandard: boolean("is_standard").notNull().default(false),
+    uploadedBy: uuid("uploaded_by").references(() => users.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("resources_category_idx").on(t.category, t.updatedAt)],
+);
+export type Resource = typeof resources.$inferSelect;
+
+/**
+ * An asset built from an advisor discussion (Dec 17, 2026): a one-pager, document, slides or
+ * proposal in the brand standard. Content is the structure in lib/assets.ts; advisor-only.
+ */
+export const assetKind = pgEnum("asset_kind", ["one_pager", "document", "slides", "proposal"]);
+
+export const discussionAssets = pgTable(
+  "discussion_assets",
+  {
+    id: id(),
+    discussionId: uuid("discussion_id")
+      .notNull()
+      .references(() => advisorDiscussions.id, { onDelete: "cascade" }),
+    kind: assetKind("kind").notNull(),
+    title: text("title").notNull(),
+    // What the advisor asked for, and each revision request after it
+    brief: text("brief").notNull(),
+    revisions: jsonb("revisions").$type<string[]>().notNull().default([]),
+    content: jsonb("content").$type<AssetContent>().notNull(),
+    version: integer("version").notNull().default(1),
+    model: text("model"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("discussion_assets_discussion_idx").on(t.discussionId, t.createdAt)],
 );
