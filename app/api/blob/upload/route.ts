@@ -9,6 +9,7 @@ import { ACCEPTED_TYPES, INBOX_FOLDER, MAX_UPLOAD_BYTES } from "@/lib/documents"
 import { PROJECT_FILE_TYPES } from "@/lib/project-files";
 import { CALL_TYPES, MAX_CALL_BYTES, callBlobPrefix } from "@/lib/calls";
 import { DISCUSSION_CONTENT_TYPES, MAX_DISCUSSION_FILE_BYTES, discussionBlobPrefix } from "@/lib/discussions";
+import { MAX_RESOURCE_BYTES, RESOURCE_CONTENT_TYPES, RESOURCE_PREFIX } from "@/lib/resources";
 
 /**
  * Issues client-upload tokens for the private Blob store: founders for paths under their own
@@ -46,6 +47,10 @@ export async function POST(request: Request) {
           const companyId = pathname.split("/")[1] ?? "";
           if (!/^[0-9a-f-]{36}$/.test(companyId) || !(await getManagedCompany(user, companyId)) || !pathname.startsWith(discussionBlobPrefix(companyId))) throw new Error("Not allowed");
           return { allowedContentTypes: DISCUSSION_CONTENT_TYPES, maximumSizeInBytes: MAX_DISCUSSION_FILE_BYTES, addRandomSuffix: true };
+        }
+        // Staff add Growth Goaled's own proposals, templates and brand assets to the resource library (resources/…).
+        if (user && (user.role === "advisor" || user.role === "admin") && pathname.startsWith(RESOURCE_PREFIX)) {
+          return { allowedContentTypes: RESOURCE_CONTENT_TYPES, maximumSizeInBytes: MAX_RESOURCE_BYTES, addRandomSuffix: true };
         }
         if (!user || user.role !== "founder") throw new Error("Not allowed");
         const company = await getFounderCompany(user);

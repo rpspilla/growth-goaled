@@ -1,0 +1,79 @@
+import { expect, test } from "@playwright/test";
+import { Client } from "pg";
+import { E2E_DATABASE_URL } from "../playwright.config";
+
+/** Resource library, brand guideline, and assets built from a Rally discussion (Dec 17, 2026). */
+test("advisor uses the library and builds branded assets from a discussion", async ({ browser }) => {
+  const db = new Client({ connectionString: E2E_DATABASE_URL });
+  await db.connect();
+  const a = await db.query("insert into users (email, auth_user_id, role, name, onboarded_at) values ('lib-adv@e2e.test','e2e:lib-adv@e2e.test','advisor','Lee Advisor', now()) on conflict (auth_user_id) do update set role = 'advisor' returning id");
+  const co = await db.query("insert into companies (name, revenue_band, advisor_id) values ('Library Co', '1m_3m', $1) returning id", [a.rows[0].id]);
+  const company = co.rows[0].id as string;
+  await db.query("update resources set is_standard = false where category = 'proposal'");
+  await db.query("insert into resources (category, title, blob_url, filename, mime, size, is_standard, uploaded_by) values ('proposal', 'E2E Standard Proposal', 'e2e://standard.pdf', 'standard.pdf', 'application/pdf', 86518, true, $1)", [a.rows[0].id]);
+
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  await ctx.addCookies([{ name: "gg_e2e_user", value: "lib-adv@e2e.test", domain: "localhost", path: "/" }]);
+  const page = await ctx.newPage();
+
+  // The library, from the sidebar.
+  await page.goto("/advisor/portfolio");
+  await page.getByRole("link", { name: "Resource library" }).click();
+  await expect(page.getByRole("heading", { name: "Resource library", level: 1 })).toBeVisible();
+  const proposals = page.getByRole("list", { name: "Proposals" });
+  await expect(proposals).toContainText("E2E Standard Proposal");
+  await expect(proposals).toContainText("Standard");
+  await page.getByRole("button", { name: "Add files" }).click();
+  await expect(page.getByRole("form", { name: "Add to the resource library" })).toBeVisible();
+  await page.getByRole("button", { name: "Close" }).click();
+
+  // The brand guideline.
+  await page.getByRole("link", { name: /Brand guideline/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("One look, one voice.");
+  await expect(page.getByText("#38CF83")).toBeVisible();
+  await expect(page.getByText("Proposal structure · seven pages")).toBeVisible();
+  await page.screenshot({ path: "test-results/brand.png", fullPage: true });
+
+  // A discussion with the standard proposal and the brand guideline as content.
+  await page.goto(`/advisor/companies/${company}/rally`);
+  await page.getByRole("button", { name: "Discuss content" }).click();
+  await page.getByLabel("Add from the resource library").selectOption({ label: "Growth Goaled brand guideline" });
+  const content = page.getByRole("list", { name: "Content in this discussion" });
+  await expect(content).toContainText("Growth Goaled brand guideline");
+  await page.getByLabel("Add from the resource library").selectOption({ label: "★ E2E Standard Proposal (standard proposal)" });
+  await expect(content).toContainText("E2E Standard Proposal");
+
+  // Build a one-pager, revise it, then slides.
+  const create = page.getByRole("region", { name: "Create from this discussion" });
+  await create.getByRole("button", { name: "One-pager" }).click();
+  await create.getByLabel("Brief").fill("Summarise the 2027 plan for the board.");
+  await create.getByRole("button", { name: "Build one-pager" }).click();
+  await expect(page).toHaveURL(/\/assets\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("One-pager: Library Co");
+  await expect(page.getByRole("article", { name: "Page 1 of 1" })).toContainText("Test mode one-pager for Library Co.");
+  // (The test's stand-in PDF has no file behind it, so only the guideline is read.)
+  await expect(page.getByRole("article", { name: "Page 1 of 1" })).toContainText("Growth Goaled brand guideline");
+  await page.getByLabel("What to change").fill("Lead with retention");
+  await page.getByRole("button", { name: "Revise" }).click();
+  await expect(page.getByRole("article", { name: "Page 1 of 1" })).toContainText("Revised: Lead with retention");
+  await expect(page.getByText(/version 2/)).toBeVisible();
+  await page.screenshot({ path: "test-results/one-pager.png", fullPage: true });
+
+  await page.getByRole("link", { name: "← Discussion" }).click();
+  await create.getByRole("button", { name: "Slides" }).click();
+  await create.getByRole("button", { name: "Build slides" }).click();
+  await expect(page.getByRole("article", { name: "Page 1 of 2" })).toContainText("Library Co.");
+  await page.screenshot({ path: "test-results/slides.png", fullPage: true });
+
+  // Both are listed on the discussion; delete one.
+  await page.getByRole("link", { name: "← Discussion" }).click();
+  const made = page.getByRole("list", { name: "Created from this discussion" });
+  await expect(made).toContainText("One-pager: Library Co");
+  await expect(made).toContainText("Slides: Library Co");
+  await made.getByRole("link", { name: "Slides: Library Co" }).click();
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Delete asset" }).click();
+  await expect(page.getByRole("list", { name: "Created from this discussion" })).not.toContainText("Slides: Library Co");
+  await db.end();
+  await ctx.close();
+});

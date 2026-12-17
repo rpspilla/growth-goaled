@@ -11,6 +11,8 @@ import { fetchGoogleExport, parseGoogleLink } from "@/lib/google-link";
 import { aiProblemForStaff, isAiConfigError } from "@/lib/ai/config";
 import { DiscussionError, discussionTurn, type DiscussionInputSource } from "@/lib/ai/discussion";
 import { spreadsheetRows, toCsv } from "./documents";
+import { getResource } from "./resources";
+import { brandGuideText } from "@/lib/brand";
 import {
   MAX_DISCUSSION_FILE_BYTES,
   MAX_DISCUSSION_MESSAGE,
@@ -237,6 +239,28 @@ export async function addLinkSource(user: User, company: Pick<Company, "id">, di
   }
 }
 
+/** A file from the resource library (e.g. the standard proposal), or the brand guideline ("brand"). */
+export async function addLibrarySource(user: User, company: Pick<Company, "id">, discussionId: string, resourceId: string): Promise<Result<{ sourceId: string }>> {
+  const discussion = await owned(company, discussionId);
+  if (!discussion) return { ok: false, error: "Discussion not found." };
+  const full = await roomFor(discussion.id);
+  if (full) return { ok: false, error: full };
+  if (resourceId === "brand") {
+    const [row] = await db
+      .insert(schema.advisorDiscussionSources)
+      .values({ discussionId: discussion.id, kind: "text", name: "Growth Goaled brand guideline", text: brandGuideText(), addedBy: user.id })
+      .returning({ id: schema.advisorDiscussionSources.id });
+    await touch(discussion, "Growth Goaled brand guideline");
+    return { ok: true, sourceId: row!.id };
+  }
+  const r = await getResource(resourceId);
+  if (!r) return { ok: false, error: "That file isn't in the library any more." };
+  if (!readingFor(r.mime)) return { ok: false, error: "Rally can't read that kind of file. Use a PDF, Word, PowerPoint, Excel, text or image file." };
+  const result = await saveFile(user, discussion, { name: r.title, url: r.blobUrl, mime: r.mime, size: r.size });
+  if (result.ok) await track("advisor_discussion_content_added", { userId: user.id, companyId: company.id, props: { kind: "library", category: r.category } });
+  return result;
+}
+
 export async function removeSource(company: Pick<Company, "id">, discussionId: string, sourceId: string): Promise<boolean> {
   const discussion = await owned(company, discussionId);
   if (!discussion) return false;
@@ -267,7 +291,7 @@ export async function deleteDiscussion(company: Pick<Company, "id">, discussionI
 }
 
 /** The discussion's content as the model will see it; text across sources is capped, newest content kept whole first. */
-async function modelSources(sources: DiscussionView["sources"]): Promise<{ sources: DiscussionInputSource[]; skipped: string[] }> {
+export async function modelSources(sources: DiscussionView["sources"]): Promise<{ sources: DiscussionInputSource[]; skipped: string[] }> {
   const out: DiscussionInputSource[] = [];
   const skipped: string[] = [];
   let textBudget = MAX_TOTAL_TEXT;
