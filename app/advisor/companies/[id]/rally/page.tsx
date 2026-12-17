@@ -87,10 +87,10 @@ export default async function RallyPage({ params }: { params: Promise<{ id: stri
           </form>
           <details className="relative">
             <summary className="btn btn-secondary btn-sm cursor-pointer list-none">
-              <MessagesSquare size={16} aria-hidden /> New conversation
+              <MessagesSquare size={16} aria-hidden /> Chat with the founder
             </summary>
             <div className="absolute right-0 z-10 mt-2 w-[28rem] max-w-[90vw] surface p-4 shadow-lg">
-              <ActionForm action={startConversationAction.bind(null, company.id)} submit="Send to the founder" label="New conversation" className="space-y-2">
+              <ActionForm action={startConversationAction.bind(null, company.id)} submit="Send to the founder" label="Chat with the founder" className="space-y-2">
                 <input name="title" required maxLength={120} placeholder="Subject, e.g. Your Q4 hiring plan" aria-label="Subject" className="field w-full text-sm" />
                 <textarea name="message" required rows={5} maxLength={4000} aria-label="Message" placeholder="Your message. The founder is emailed and replies in Rally; the AI CRO follows your lead." className="field w-full text-sm" />
               </ActionForm>

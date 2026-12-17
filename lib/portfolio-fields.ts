@@ -6,7 +6,7 @@ import { FOUNDING_YEARS } from "@/lib/intake";
  * Pure: the server action (lib/data/portfolio-fields.ts) saves what these return.
  */
 
-export const PORTFOLIO_FIELDS = ["foundedYear", "stage", "arr", "growth", "funding", "engagementType", "equity", "monthlyRetainer", "gpContact", "nextStep"] as const;
+export const PORTFOLIO_FIELDS = ["website", "foundedYear", "stage", "arr", "growth", "funding", "engagementType", "equity", "monthlyRetainer", "gpContact", "nextStep"] as const;
 export type PortfolioField = (typeof PORTFOLIO_FIELDS)[number];
 export const isPortfolioField = (v: unknown): v is PortfolioField => typeof v === "string" && (PORTFOLIO_FIELDS as readonly string[]).includes(v);
 

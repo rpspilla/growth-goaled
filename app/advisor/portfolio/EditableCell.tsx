@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
+import { ExternalLink } from "lucide-react";
 import { savePortfolioFieldAction } from "./actions";
 import type { PortfolioField } from "@/lib/portfolio-fields";
 
@@ -21,6 +22,7 @@ export function EditableCell({
   mono,
   multiline,
   readOnly,
+  href,
 }: {
   companyId: string;
   field: PortfolioField;
@@ -36,6 +38,8 @@ export function EditableCell({
   mono?: boolean;
   multiline?: boolean;
   readOnly?: boolean;
+  /** Shows an "open" link beside the value (the website). */
+  href?: string | null;
 }) {
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,8 +66,41 @@ export function EditableCell({
   const text = display;
   const valueClass = `text-sm ${mono ? "font-mono" : ""}`;
 
+  const open = href ? (
+    <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`Open ${text ?? label} in a new tab`} title={`Open ${text ?? ""}`} className="shrink-0 p-1 rounded hover:bg-[var(--muted)]" style={{ color: "var(--muted-foreground)" }}>
+      <ExternalLink size={13} aria-hidden />
+    </a>
+  ) : null;
+
   if (readOnly) {
-    return <div className={`${valueClass} truncate`} style={{ color: text ? "var(--foreground)" : "var(--muted-foreground)" }}>{text ?? "—"}</div>;
+    return (
+      <div className="flex items-center gap-0.5 min-w-0">
+        <div className={`${valueClass} truncate`} style={{ color: text ? "var(--foreground)" : "var(--muted-foreground)" }}>{text ?? "—"}</div>
+        {open}
+      </div>
+    );
+  }
+
+
+  if (!editing && open) {
+    return (
+      <div className="flex items-center gap-0.5 min-w-0">
+        <button
+          type="button"
+          onClick={() => {
+            cancelled.current = false;
+            setEditing(true);
+          }}
+          aria-label={`Edit ${label}${text ? `: ${text}` : ""}`}
+          title={text ?? undefined}
+          className={`${valueClass} min-w-0 flex-1 truncate text-left rounded px-1.5 py-1 -mx-1.5 hover:bg-[var(--muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--green)]`}
+          style={{ color: "var(--foreground)", opacity: pending ? 0.6 : 1 }}
+        >
+          {text}
+        </button>
+        {open}
+      </div>
+    );
   }
 
   if (!editing) {

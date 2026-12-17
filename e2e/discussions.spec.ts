@@ -17,6 +17,7 @@ test("advisor drops content into Rally and discusses it privately", async ({ bro
   await ctx.addCookies([{ name: "gg_e2e_user", value: "disc-adv@e2e.test", domain: "localhost", path: "/" }]);
   const page = await ctx.newPage();
   await page.goto(`/advisor/companies/${company}/rally`);
+  await expect(page.getByText("Chat with the founder", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Strategize" }).click();
   await expect(page).toHaveURL(/\/discussions\/[0-9a-f-]{36}$/);
   await expect(page.getByText(/Only advisors see this discussion/)).toBeVisible();

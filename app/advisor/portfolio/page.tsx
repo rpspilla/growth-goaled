@@ -10,6 +10,11 @@ import { DeleteCompany } from "@/components/advisor/DeleteCompany";
 import { InviteFounderForm, ResendInviteButton } from "./InviteForms";
 import { CompanyLogo } from "@/components/brand/CompanyLogo";
 import { EditableCell } from "./EditableCell";
+import { siteUrl } from "@/lib/site-profile";
+
+/** acme.com from "https://www.acme.com/about"; what was entered if it isn't a web address. */
+const webHost = (v: string) => siteUrl(v)?.host.replace(/^www\./, "") ?? v;
+const webHref = (v: string) => siteUrl(v)?.toString() ?? null;
 import { AddCompany } from "./AddCompany";
 import { ENGAGEMENT_TYPES, FOUNDING_YEAR_OPTIONS, STAGE_OPTIONS, foundingYearRank, formatEquity, portfolioTotals, retainerAmount, stageLabel } from "@/lib/portfolio-fields";
 import { PortfolioTable } from "./PortfolioTable";
@@ -89,6 +94,7 @@ export default async function PortfolioPage() {
             id: r.id,
             sort: {
               company: r.name,
+              website: r.website ? webHost(r.website) : null,
               founded: foundingYearRank(r.foundedYear),
               stage: r.stage ? stageRank(r.stage) : null,
               arr: r.arr,
@@ -112,6 +118,7 @@ export default async function PortfolioPage() {
                   </div>
                   {r.attention.length > 0 && <div className="w-2 h-2 rounded-full shrink-0" title={r.attention.join(", ")} style={{ background: "var(--red)" }} />}
                 </Link>
+                <EditableCell {...cell} field="website" label="Website" display={r.website ? webHost(r.website) : null} raw={r.website ?? ""} placeholder="acme.com" href={r.website ? webHref(r.website) : null} />
                 <EditableCell {...cell} field="foundedYear" label="Founding year" mono display={r.foundedYear} raw={r.foundedYear ?? ""} options={FOUNDING_YEAR_OPTIONS.map((v) => ({ value: v, label: v }))} />
                 <EditableCell {...cell} field="stage" label="Stage" display={stageLabel(r.stage)} raw={r.stage ?? ""} options={stageOptions(r.stage)} />
                 <EditableCell {...cell} field="arr" label="ARR" mono display={r.arr != null ? formatMetric("arr", r.arr) : null} raw={r.arr != null ? String(r.arr) : ""} placeholder="e.g. 4.2M" />
