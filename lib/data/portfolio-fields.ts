@@ -7,6 +7,8 @@ import { saveIntakeAnswer } from "@/lib/data/intake";
 import { recordValue } from "@/lib/data/primary-metrics";
 import { STAGE_OPTIONS, isEngagementType, parseAmount, parseEquity, parseGrowth, parseText, type PortfolioField } from "@/lib/portfolio-fields";
 import { siteUrl } from "@/lib/site-profile";
+import { after } from "next/server";
+import { companySite } from "@/lib/data/company-site";
 
 export type FieldResult = { ok: true } | { ok: false; error: string };
 
@@ -21,6 +23,20 @@ const SOURCE = "Portfolio overview (entered by the advisor)";
 export async function savePortfolioField(user: User, company: Company, field: PortfolioField, raw: string): Promise<FieldResult> {
   const text = raw.trim();
   switch (field) {
+    case "website": {
+      // Saved as the profile's Website answer (which sets the company's website); the logo is then read from it.
+      if (text && !siteUrl(text)) return { ok: false, error: "That website doesn't look right. Use an address like acme.com." };
+      const r = await saveIntakeAnswer(user, company, "company", "website", text.slice(0, 300));
+      if (!r.ok) return r;
+      if (text) {
+        try {
+          after(() => companySite({ ...company, website: text.slice(0, 300) }).catch(() => undefined));
+        } catch {
+          // Outside a request (scripts, tests) the logo is read the next time the company is opened.
+        }
+      }
+      break;
+    }
     case "foundedYear": {
       const r = await saveIntakeAnswer(user, company, "company", "founded_year", text);
       return r.ok ? { ok: true } : r;

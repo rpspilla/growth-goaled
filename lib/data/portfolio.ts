@@ -14,6 +14,8 @@ export type PortfolioRow = {
   name: string;
   /** The company's logo from its website, once it's been read. */
   logoUrl: string | null;
+  /** The website as entered (acme.com or a full address). */
+  website: string | null;
   isSample: boolean;
   stage: string | null;
   phase: Company["phase"];
@@ -149,6 +151,7 @@ export async function portfolioRows(companies: Company[], now = new Date()): Pro
       id: c.id,
       name: c.name,
       logoUrl: c.logoUrl,
+      website: c.website,
       isSample: c.isSample,
       stage: c.stage,
       phase: c.phase,
