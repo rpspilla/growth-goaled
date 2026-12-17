@@ -4,7 +4,7 @@ import { useRef, useState, useTransition, type ClipboardEvent, type DragEvent, t
 import { upload } from "@vercel/blob/client";
 import { FileImage, FileSpreadsheet, FileText, Globe, Link2, Loader2, Presentation, Send, Trash2, Type, Upload, X } from "lucide-react";
 import { RichReply } from "@/components/chat/RichReply";
-import { DISCUSSION_ACCEPT, MAX_SOURCES, discussionBlobPrefix, discussionContentType, discussionFileProblem, type DiscussionReading } from "@/lib/discussions";
+import { DISCUSSION_ACCEPT, MAX_SOURCES, messageLinks, discussionBlobPrefix, discussionContentType, discussionFileProblem, type DiscussionReading } from "@/lib/discussions";
 import {
   addFileAction,
   addLibraryAction,
@@ -274,7 +274,12 @@ export function DiscussionWorkspace({ companyId, companyName, discussionId, titl
             )}
             {answering && (
               <li role="status" className="text-sm flex items-center gap-2" style={muted}>
-                <Loader2 size={16} className="animate-spin" aria-hidden /> Rally is reading {sources.length === 1 ? "the content" : `${sources.length} pieces of content`}…
+                <Loader2 size={16} className="animate-spin" aria-hidden />{" "}
+                {sent && messageLinks(sent).length
+                  ? `Rally is opening ${messageLinks(sent).length === 1 ? "the link" : `${messageLinks(sent).length} links`} and reading…`
+                  : sources.length === 0
+                    ? "Rally is thinking…"
+                    : `Rally is reading ${sources.length === 1 ? "the content" : `${sources.length} pieces of content`}…`}
               </li>
             )}
           </ol>

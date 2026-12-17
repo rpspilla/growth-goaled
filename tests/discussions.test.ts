@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { strToU8, zipSync } from "fflate";
-import { clip, discussionContentType, discussionFileProblem, discussionTitle, docxText, htmlToText, pptxText, publicLink } from "@/lib/discussions";
+import { clip, discussionContentType, discussionFileProblem, discussionTitle, docxText, htmlToText, pptxText, publicLink, messageLinks } from "@/lib/discussions";
 
 const docx = (body: string) => zipSync({ "word/document.xml": strToU8(`<?xml version="1.0"?><w:document xmlns:w="x"><w:body>${body}</w:body></w:document>`) });
 const p = (...runs: string[]) => `<w:p><w:pPr/>${runs.map((r) => `<w:r><w:t xml:space="preserve">${r}</w:t></w:r>`).join("")}</w:p>`;
@@ -60,3 +60,15 @@ describe("what can be dropped in", () => {
     expect(clip("abcdef", 3)).toMatch(/^abc\n\n\[Truncated/);
   });
 });
+
+describe("messageLinks", () => {
+  it("finds links in a message, without sentence punctuation, each once", () => {
+    const msg = "Please take a look at this company: https://valuechaser.ai/overview.\n\nMore here https://valuechaser.ai/overview and (see https://acme.com/a_(b)), also https://x.com/p?q=1!";
+    expect(messageLinks(msg)).toEqual(["https://valuechaser.ai/overview", "https://acme.com/a_(b)", "https://x.com/p?q=1"]);
+  });
+  it("keeps to three links and ignores text without any", () => {
+    expect(messageLinks("a https://a.com b https://b.com c https://c.com d https://d.com")).toHaveLength(3);
+    expect(messageLinks("no links, just www.acme.com")).toEqual([]);
+  });
+});
+

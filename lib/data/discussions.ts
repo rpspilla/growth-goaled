@@ -28,6 +28,7 @@ import {
   htmlToText,
   pptxText,
   publicLink,
+  messageLinks,
   readingFor,
 } from "@/lib/discussions";
 
@@ -318,21 +319,34 @@ export async function modelSources(sources: DiscussionView["sources"]): Promise<
 }
 
 /** Saves the advisor's message and Rally's answer about the discussion's content. */
-export async function sendDiscussionMessage(user: User, company: Company, discussionId: string, raw: string, opts: { retry?: boolean } = {}): Promise<Result> {
+export async function sendDiscussionMessage(user: User, company: Company, discussionId: string, raw: string, opts: { retry?: boolean; fetchImpl?: typeof fetch } = {}): Promise<Result> {
   const text = raw.trim();
   if (!opts.retry) {
     if (!text) return { ok: false, error: "Type a message first." };
     if (text.length > MAX_DISCUSSION_MESSAGE) return { ok: false, error: `Keep messages under ${MAX_DISCUSSION_MESSAGE.toLocaleString("en-US")} characters.` };
   }
-  const view = await getDiscussion(company, discussionId);
+  let view = await getDiscussion(company, discussionId);
   if (!view) return { ok: false, error: "Discussion not found." };
   if (!opts.retry) await db.insert(schema.advisorDiscussionMessages).values({ discussionId, role: "user", content: text, authorId: user.id });
+  // Links typed into the message are opened and added as content, like ones added with "Add a link",
+  // so Rally reads them with the rest. What couldn't be opened is told to Rally, with the reason.
+  const linkNotes: string[] = [];
+  if (!opts.retry) {
+    const have = new Set(view.sources.flatMap((s) => (s.url ? [s.url.replace(/\/$/, "").toLowerCase()] : [])));
+    const links = messageLinks(text).filter((l) => !have.has(l.replace(/\/$/, "").toLowerCase()));
+    for (const link of links) {
+      const r = await addLinkSource(user, company, discussionId, link, opts.fetchImpl);
+      linkNotes.push(r.ok ? `Opened ${link} and added it to the content.` : `Couldn't open ${link}: ${r.error}`);
+    }
+    if (links.length) view = (await getDiscussion(company, discussionId))!;
+  }
   const history = [
     ...view.messages.map((m) => ({ role: m.role === "assistant" ? ("assistant" as const) : ("user" as const), content: m.content, author: m.authorId ? (view.authors.get(m.authorId) ?? null) : null })),
     ...(opts.retry ? [] : [{ role: "user" as const, content: text, author: user.name || user.email }]),
   ];
   if (history.at(-1)?.role !== "user") return { ok: false, error: "Nothing to answer." };
   const [{ sources, skipped }, context] = await Promise.all([modelSources(view.sources), chatContext(company, { compensation: false })]);
+  if (linkNotes.length) history[history.length - 1]!.content += `\n\n(Links in this message: ${linkNotes.join(" ")})`;
   if (skipped.length) history[history.length - 1]!.content += `\n\n(Not included this turn: ${skipped.join(", ")}.)`;
   let result;
   try {
