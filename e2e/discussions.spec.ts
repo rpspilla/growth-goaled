@@ -7,6 +7,7 @@ test("advisor drops content into Rally and discusses it privately", async ({ bro
   const db = new Client({ connectionString: E2E_DATABASE_URL });
   await db.connect();
   const a = await db.query("insert into users (email, auth_user_id, role, name, onboarded_at) values ('disc-adv@e2e.test','e2e:disc-adv@e2e.test','advisor','Dana Advisor', now()) on conflict (auth_user_id) do update set role = 'advisor' returning id");
+  await db.query("insert into cro_profiles (slug, name, user_id, status) values ('dana-e2e', 'Dana Advisor', $1, 'published') on conflict (slug) do update set user_id = $1", [a.rows[0].id]);
   const co = await db.query("insert into companies (name, revenue_band, advisor_id) values ('Discuss Co', '1m_3m', $1) returning id", [a.rows[0].id]);
   const company = co.rows[0].id as string;
   const f = await db.query("insert into users (email, auth_user_id, role, name, onboarded_at) values ('disc-founder@e2e.test','e2e:disc-founder@e2e.test','founder','Finn', now()) on conflict (auth_user_id) do update set role = 'founder' returning id");
@@ -43,6 +44,25 @@ test("advisor drops content into Rally and discusses it privately", async ({ bro
   await page.getByLabel("Message to Rally").fill("What should I ask the founder?");
   await page.getByLabel("Message to Rally").press("Enter");
   await expect(thread).toContainText("You asked: What should I ask the founder?");
+
+  // Add an answer to the CRO Brain: drafted without the company's name, reviewed, submitted.
+  await thread.getByRole("button", { name: "Add to CRO Brain" }).first().click();
+  const record = page.getByRole("form", { name: "CRO Brain record" });
+  await expect(record).toContainText("Add to the CRO Brain as Dana Advisor");
+  await expect(record).toContainText("Another CRO or an admin validates it");
+  await expect(record.getByLabel("Title")).toHaveValue("Test mode: What does this mean for the company?");
+  await expect(record.getByLabel("Guidance")).not.toHaveValue(/Discuss Co/);
+  await expect(record.getByRole("button", { name: "pricing" })).toHaveAttribute("aria-pressed", "true");
+  await record.getByLabel("Title").fill("Retention drops after a price change: check onboarding first");
+  await record.getByRole("button", { name: "Submit to CRO Brain" }).click();
+  await expect(thread).toContainText("Added: Retention drops after a price change: check onboarding first");
+  await expect(thread).toContainText("(submitted for review)");
+  const rec = await db.query("select status, title, content, source from cro_intelligence where from_discussion_message_id is not null and created_by = $1", [a.rows[0].id]);
+  expect(rec.rows).toHaveLength(1);
+  expect(rec.rows[0]).toMatchObject({ status: "submitted", source: "Advisor discussion in Rally" });
+  expect(rec.rows[0].content).not.toContain("Discuss Co");
+  await page.reload();
+  await expect(thread).toContainText("Added: Retention drops after a price change");
 
   // Rename, and it's listed on Rally as advisor-only.
   await page.getByRole("heading", { level: 1 }).click();

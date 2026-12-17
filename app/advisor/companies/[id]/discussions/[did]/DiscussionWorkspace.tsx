@@ -14,9 +14,10 @@ import {
   renameDiscussionAction,
   sendDiscussionMessageAction,
 } from "../actions";
+import { AddToBrain, type BrainAccess, type BrainState } from "./AddToBrain";
 
 export type SourceItem = { id: string; kind: "file" | "link" | "text"; name: string; url: string | null; size: number | null; reading: DiscussionReading | null; chars: number | null };
-export type ThreadMessage = { id: string; role: "user" | "assistant"; content: string; author: string | null; at: string };
+export type ThreadMessage = { id: string; role: "user" | "assistant"; content: string; author: string | null; at: string; brain: BrainState };
 
 const fg = { color: "var(--foreground)" };
 const muted = { color: "var(--muted-foreground)" };
@@ -47,7 +48,7 @@ type Pending = { key: string; name: string; state: "uploading" | "reading" | "fa
  * The discussion: content on the right (drop files anywhere, paste images, add links or text), the
  * conversation with Rally on the left. Rally reads all of the content with every answer.
  */
-export function DiscussionWorkspace({ companyId, companyName, discussionId, title, sources, messages }: { companyId: string; companyName: string; discussionId: string; title: string; sources: SourceItem[]; messages: ThreadMessage[] }) {
+export function DiscussionWorkspace({ companyId, companyName, discussionId, title, sources, messages, brain }: { companyId: string; companyName: string; discussionId: string; title: string; sources: SourceItem[]; messages: ThreadMessage[]; brain: BrainAccess }) {
   const [pending, setPending] = useState<Pending[]>([]);
   const [dragging, setDragging] = useState(false);
   const [contentError, setContentError] = useState<string | null>(null);
@@ -248,6 +249,7 @@ export function DiscussionWorkspace({ companyId, companyName, discussionId, titl
                   <div>
                     <div className="text-xs font-semibold mb-1" style={{ color: "var(--green)" }}>Rally</div>
                     <RichReply text={m.content} />
+                    <AddToBrain companyId={companyId} discussionId={discussionId} messageId={m.id} existing={m.brain} access={brain} />
                   </div>
                 )}
               </li>

@@ -22,6 +22,9 @@ export const INTELLIGENCE_TYPES = {
 } as const satisfies Record<CroIntelligence["type"], string>;
 export type IntelligenceType = keyof typeof INTELLIGENCE_TYPES;
 
+/** The record types an advisor's Rally discussion can become (Dec 17, 2026), most common first. */
+export const BRAIN_TYPES = ["decision_framework", "perspective", "principle", "lesson_learned", "diagnostic_framework", "scenario"] as const satisfies readonly IntelligenceType[];
+
 export const EVIDENCE_LEVELS = { opinion: "Opinion", experience: "Experience", case_evidence: "Case evidence", data: "Data" } as const satisfies Record<CroIntelligence["evidence"], string>;
 export const INTELLIGENCE_STATUSES = { draft: "Draft", submitted: "Submitted for review", validated: "Validated", rejected: "Rejected", retired: "Retired" } as const satisfies Record<CroIntelligence["status"], string>;
 export const CLASSIFICATIONS = { individual: "One CRO's view", collective: "Rally Collective position", multi: "Several CROs' joint work" } as const satisfies Record<CroIntelligence["classification"], string>;
