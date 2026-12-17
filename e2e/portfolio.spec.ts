@@ -17,13 +17,16 @@ test("advisor edits portfolio fields inline", async ({ browser }) => {
   await page.goto("/advisor/portfolio");
 
   const header = page.getByRole("group", { name: "Portfolio columns" });
-  for (const h of ["Company", "Stage", "ARR", "YoY Growth", "Total Capital Raised", "Engagement Type", "Equity", "Monthly Retainer", "GP Contact", "Next Step"]) await expect(header.getByText(h, { exact: true })).toBeVisible();
+  for (const h of ["Company", "Founding Year", "Stage", "ARR", "YoY Growth", "Total Capital Raised", "Engagement Type", "Equity", "Monthly Retainer", "GP Contact", "Next Step"]) await expect(header.getByText(h, { exact: true })).toBeVisible();
   await expect(header.getByText("Health")).toHaveCount(0);
 
   const row = page.getByRole("group", { name: "Portfolio Edit Co", exact: true });
   await expect(row.getByRole("button", { name: "Edit Stage: Seed" })).toBeVisible();
 
   // A select saves as soon as an option is picked.
+  await row.getByRole("button", { name: /^Edit Founding year/ }).click();
+  await row.getByLabel("Founding year").selectOption("2021");
+  await expect(row.getByRole("button", { name: "Edit Founding year: 2021" })).toBeVisible();
   await row.getByRole("button", { name: /^Edit Stage/ }).click();
   await expect(row.getByLabel("Stage").locator("option")).toHaveText(["—", "Bootstrapped", "Angel", "Pre-Seed", "Seed", "Series A", "Series B+"]);
   await row.getByLabel("Stage").selectOption("Angel");
@@ -99,7 +102,7 @@ test("advisor edits portfolio fields inline", async ({ browser }) => {
   await expect(header.getByRole("separator", { name: "Resize Company column" })).toHaveAttribute("aria-valuenow", companyWidth!);
   await expect(header.getByRole("button", { name: "Sort by Company, sorted ascending" })).toBeVisible();
   await expect.poll(order).toEqual(["Alpha Sort Co", "Portfolio Edit Co"]);
-  for (const v of ["Series A", "$2.4M", "85%", "$6.5M", "Active", "2.5%", "$5,000", "Dana Lee", "Board deck review"]) await expect(row).toContainText(v);
+  for (const v of ["2021", "Series A", "$2.4M", "85%", "$6.5M", "Active", "2.5%", "$5,000", "Dana Lee", "Board deck review"]) await expect(row).toContainText(v);
 
   // The boxes total the active companies (both count: Alpha has no engagement set yet).
   const stat = (label: string) => page.getByRole("region", { name: label });

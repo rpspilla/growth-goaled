@@ -36,6 +36,8 @@ export type PortfolioRow = {
   engagementType: Company["engagementType"];
   equity: { value: number | null; unit: Company["equityUnit"] };
   monthlyRetainer: string | null;
+  /** The profile's founding year ("2019", or "Before 1990"); null when not answered. */
+  foundedYear: string | null;
   gpContact: string | null;
   nextStep: string | null;
 };
@@ -82,6 +84,14 @@ export async function portfolioRows(companies: Company[], now = new Date()): Pro
       .where(inArray(schema.commitments.companyId, ids)),
   ]);
   // The plan each company works on: its latest live action plan, else its latest committed assessment plan.
+  const founded = new Map(
+    (
+      await db
+        .select({ companyId: schema.intakeResponses.companyId, value: schema.intakeResponses.value })
+        .from(schema.intakeResponses)
+        .where(and(inArray(schema.intakeResponses.companyId, ids), eq(schema.intakeResponses.section, "company"), eq(schema.intakeResponses.field, "founded_year")))
+    ).map((r) => [r.companyId, r.value == null || r.value === "" ? null : String(r.value)]),
+  );
   const [plans, legacy] = await Promise.all([
     db
       .select({ companyId: schema.actionPlans.companyId, tier: schema.actionPlans.tier, content: schema.actionPlans.content, title: schema.conversations.title })
@@ -157,6 +167,7 @@ export async function portfolioRows(companies: Company[], now = new Date()): Pro
       engagementType: c.engagementType,
       equity: { value: c.equityValue, unit: c.equityUnit },
       monthlyRetainer: c.monthlyRetainer,
+      foundedYear: founded.get(c.id) ?? null,
       gpContact: c.gpContact,
       nextStep: c.nextStep,
     };

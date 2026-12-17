@@ -39,6 +39,7 @@ const save = async (field: Parameters<typeof savePortfolioField>[2], raw: string
 
 describe("portfolio inline edits", () => {
   it("saves every column and shows it back in the row", async () => {
+    expect(await save("foundedYear", "2021")).toEqual({ ok: true });
     expect(await save("stage", "Seed")).toEqual({ ok: true });
     expect(await save("arr", "2.4M")).toEqual({ ok: true });
     expect(await save("growth", "85%")).toEqual({ ok: true });
@@ -51,6 +52,7 @@ describe("portfolio inline edits", () => {
 
     const [row] = await portfolioRows([await fresh()]);
     expect(row).toMatchObject({
+      foundedYear: "2021",
       stage: "Seed",
       arr: 2_400_000,
       growth: 85,
@@ -63,11 +65,12 @@ describe("portfolio inline edits", () => {
     });
   });
 
-  it("keeps stage and capital raised in the company profile", async () => {
+  it("keeps founding year, stage and capital raised in the company profile", async () => {
+    await save("foundedYear", "2018");
     await save("stage", "Series A");
     await save("funding", "12M");
     const answers = await db().select().from(schema.intakeResponses).where(eq(schema.intakeResponses.companyId, co.id));
-    expect(Object.fromEntries(answers.map((a) => [a.field, a.value]))).toMatchObject({ stage: "Series A", funding: 12_000_000 });
+    expect(Object.fromEntries(answers.map((a) => [a.field, a.value]))).toMatchObject({ founded_year: 2018, stage: "Series A", funding: 12_000_000 });
   });
 
   it("records ARR as a new confirmed value and keeps the earlier one in history", async () => {
@@ -94,6 +97,7 @@ describe("portfolio inline edits", () => {
 
   it("rejects bad input without saving", async () => {
     expect(await save("stage", "Series Z")).toMatchObject({ ok: false });
+    expect(await save("foundedYear", "1850")).toMatchObject({ ok: false });
     expect(await save("engagementType", "fractional")).toMatchObject({ ok: false });
     expect(await save("monthlyRetainer", "x".repeat(101))).toMatchObject({ ok: false });
     expect(await save("equity", "250%")).toMatchObject({ ok: false });
