@@ -22,6 +22,8 @@ import { draftFromDiscussion, saveFromDiscussion } from "@/lib/data/brain-from-d
 import { detectConflicts } from "@/lib/data/cro";
 import type { BrainDraft } from "@/lib/ai/brain-draft";
 import { createAsset, deleteAsset, reviseAsset } from "@/lib/data/assets";
+import { revokeShare, shareAsset } from "@/lib/data/shares";
+import { readBrandFromSite, saveBrand } from "@/lib/data/company-site";
 
 /** Advisor discussions (Dec 17, 2026): advisor-only. Every action checks the advisor manages the company. */
 
@@ -177,4 +179,44 @@ export async function deleteAssetAction(companyId: string, discussionId: string,
   if (ctx && uuid.safeParse(assetId).success) await deleteAsset(ctx.company, discussionId, assetId);
   revalidatePath(path(companyId, discussionId));
   redirect(path(companyId, discussionId));
+}
+
+// ---------------------------------------------------------------------------
+// Share from Rally (Dec 17, 2026)
+// ---------------------------------------------------------------------------
+
+export async function shareAssetAction(companyId: string, discussionId: string, assetId: string, input: { recipients: string; note?: string }): Promise<Result<{ sent: string[]; failed: string[]; url: string }>> {
+  const ctx = await managed(companyId, discussionId);
+  if (!ctx || !uuid.safeParse(assetId).success) return NOT_FOUND;
+  const r = await shareAsset(ctx.user, ctx.company, discussionId, assetId, { recipients: String(input?.recipients ?? "").slice(0, 4000), note: input?.note ? String(input.note) : null }, process.env.APP_URL ?? "https://app.growthgoaled.com");
+  if (r.ok) revalidatePath(`${path(companyId, discussionId)}/assets/${assetId}`);
+  return r.ok ? { ok: true, sent: r.sent, failed: r.failed, url: r.url } : r;
+}
+
+export async function revokeShareAction(companyId: string, discussionId: string, assetId: string, shareId: string): Promise<Result> {
+  const ctx = await managed(companyId, discussionId);
+  if (!ctx || !uuid.safeParse(assetId).success || !uuid.safeParse(shareId).success) return NOT_FOUND;
+  if (!(await revokeShare(ctx.company, discussionId, assetId, shareId))) return { ok: false, error: "That link was already turned off." };
+  revalidatePath(`${path(companyId, discussionId)}/assets/${assetId}`);
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Client branding for co-branded assets (Dec 17, 2026)
+// ---------------------------------------------------------------------------
+
+export async function saveBrandAction(companyId: string, input: { color: string; logoUrl: string }): Promise<Result> {
+  const ctx = await managed(companyId);
+  if (!ctx) return NOT_FOUND;
+  const r = await saveBrand(ctx.company, { color: String(input?.color ?? "").slice(0, 20), logoUrl: String(input?.logoUrl ?? "").slice(0, 1000) });
+  if (r.ok) revalidatePath(`/advisor/companies/${companyId}`, "layout");
+  return r;
+}
+
+export async function readBrandAction(companyId: string): Promise<Result<{ color: string | null; logoUrl: string | null }>> {
+  const ctx = await managed(companyId);
+  if (!ctx) return NOT_FOUND;
+  const r = await readBrandFromSite(ctx.company);
+  if (r.ok) revalidatePath(`/advisor/companies/${companyId}`, "layout");
+  return r;
 }

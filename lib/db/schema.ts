@@ -165,6 +165,10 @@ export const companies = pgTable(
     logoUrl: text("logo_url"),
     about: text("about"),
     siteCheckedAt: timestamp("site_checked_at", { withTimezone: true }),
+    // Co-branding on assets built from Rally (Dec 17, 2026): the client's colour (from the website's
+    // theme colour, or set by the advisor) and a logo that overrides the website icon
+    brandColor: text("brand_color"),
+    brandLogoUrl: text("brand_logo_url"),
     // The plan the company is working on with its advisor, as the advisor names it (e.g. "Sales Hiring")
     currentPlan: text("current_plan"),
     // Portfolio overview fields the advisor edits inline (Dec 16, 2026)
@@ -2157,3 +2161,34 @@ export const discussionAssets = pgTable(
   },
   (t) => [index("discussion_assets_discussion_idx").on(t.discussionId, t.createdAt)],
 );
+
+/**
+ * An asset shared from Rally by email (Dec 17, 2026): a frozen copy of the asset as it was when
+ * shared, opened by anyone with the link (the token is stored hashed), until it's revoked.
+ */
+export const assetShares = pgTable(
+  "asset_shares",
+  {
+    id: id(),
+    assetId: uuid("asset_id")
+      .notNull()
+      .references(() => discussionAssets.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull(),
+    recipients: text("recipients").array().notNull(),
+    note: text("note"),
+    kind: assetKind("kind").notNull(),
+    title: text("title").notNull(),
+    content: jsonb("content").$type<AssetContent>().notNull(),
+    version: integer("version").notNull(),
+    // The client branding as it was when shared
+    brand: jsonb("brand").$type<{ name: string; color: string | null; logoUrl: string | null }>(),
+    sentBy: uuid("sent_by").references(() => users.id, { onDelete: "set null" }),
+    sentByName: text("sent_by_name"),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    firstViewedAt: timestamp("first_viewed_at", { withTimezone: true }),
+    views: integer("views").notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("asset_shares_token_idx").on(t.tokenHash), index("asset_shares_asset_idx").on(t.assetId, t.createdAt)],
+);
+export type AssetShare = typeof assetShares.$inferSelect;

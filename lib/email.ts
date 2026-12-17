@@ -6,17 +6,18 @@ type SendResult = { sent: true } | { sent: false; reason: string };
  * Sends an email through Resend's HTTP API. Without RESEND_API_KEY nothing is
  * sent and callers fall back to showing the link to the advisor.
  */
-export async function sendEmail(msg: { to: string; subject: string; html: string; text: string }): Promise<SendResult> {
+export async function sendEmail(msg: { to: string; subject: string; html: string; text: string; from?: string; cc?: string[]; replyTo?: string }): Promise<SendResult> {
   // Trimmed: a key pasted into the host with a stray space or line break is otherwise rejected (401).
   const key = process.env.RESEND_API_KEY?.trim().replace(/^["']|["']$/g, "");
   if (!key) return { sent: false, reason: "Email isn't configured yet (RESEND_API_KEY)." };
-  const from = process.env.EMAIL_FROM ?? "Growth Goaled <invites@growthgoaled.com>";
+  const from = msg.from ?? process.env.EMAIL_FROM ?? "Growth Goaled <invites@growthgoaled.com>";
+  const cc = [...new Set((msg.cc ?? []).map((c) => c.trim().toLowerCase()))].filter((c) => c && c !== msg.to.trim().toLowerCase());
 
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from, to: [msg.to], subject: msg.subject, html: msg.html, text: msg.text }),
+      body: JSON.stringify({ from, to: [msg.to], subject: msg.subject, html: msg.html, text: msg.text, ...(cc.length ? { cc } : {}), ...(msg.replyTo ? { reply_to: msg.replyTo } : {}) }),
     });
     if (!res.ok) {
       console.error("[email] Resend error", res.status, await res.text().catch(() => ""));
@@ -27,6 +28,18 @@ export async function sendEmail(msg: { to: string; subject: string; html: string
     console.error("[email] Resend request failed", err);
     return { sent: false, reason: "Couldn't reach the email provider." };
   }
+}
+
+/**
+ * Everything Rally sends (Dec 17, 2026): from "Rally by Growth Goaled" at growthgoaled.com, with
+ * ryan.spillane@growthgoaled.com cc'd so Growth Goaled sees every message. Replies go to the advisor
+ * who sent it, when there is one. RALLY_EMAIL_FROM and RALLY_EMAIL_CC can override the defaults.
+ */
+export const RALLY_FROM = () => process.env.RALLY_EMAIL_FROM?.trim() || "Rally by Growth Goaled <rally@growthgoaled.com>";
+export const RALLY_CC = () => (process.env.RALLY_EMAIL_CC?.trim() || "ryan.spillane@growthgoaled.com").split(",").map((c) => c.trim()).filter(Boolean);
+
+export function sendRallyEmail(msg: { to: string; subject: string; html: string; text: string; replyTo?: string | null }): Promise<SendResult> {
+  return sendEmail({ ...msg, from: RALLY_FROM(), cc: RALLY_CC(), replyTo: msg.replyTo ?? undefined });
 }
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

@@ -16,6 +16,16 @@ test("advisor edits portfolio fields inline", async ({ browser }) => {
   const page = await ctx.newPage();
   await page.goto("/advisor/portfolio");
 
+  // Add a company by hand: no founder email needed.
+  await page.getByRole("button", { name: "Add company" }).click();
+  const add = page.getByRole("form", { name: "Add a company" });
+  await add.getByLabel("Company name").fill("Hand Added Co");
+  await add.getByLabel("Website (optional)").fill("handadded.example");
+  await add.getByLabel("Stage (optional)").selectOption("Pre-seed");
+  await add.getByRole("button", { name: "Add to portfolio" }).click();
+  await expect(page.getByRole("group", { name: "Hand Added Co", exact: true })).toContainText("Pre-Seed");
+  await expect(page.getByRole("form", { name: "Add a company" })).toHaveCount(0);
+
   const header = page.getByRole("group", { name: "Portfolio columns" });
   for (const h of ["Company", "Founding Year", "Stage", "ARR", "YoY Growth", "Total Capital Raised", "Engagement Type", "Equity", "Monthly Retainer", "GP Contact", "Next Step"]) await expect(header.getByText(h, { exact: true })).toBeVisible();
   await expect(header.getByText("Health")).toHaveCount(0);
@@ -86,7 +96,7 @@ test("advisor edits portfolio fields inline", async ({ browser }) => {
   expect((await next.boundingBox())!.width).toBeGreaterThanOrEqual(before);
 
   // Headers sort: ascending, descending, then back to the default order; remembered after a reload.
-  const order = async () => (await page.locator('div[role="group"][aria-label]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")))).filter((n) => n !== "Portfolio columns");
+  const order = async () => (await page.locator('div[role="group"][aria-label]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")))).filter((n) => n !== "Portfolio columns" && n !== "Hand Added Co");
   await header.getByRole("button", { name: /^Sort by ARR/ }).click();
   await expect.poll(order).toEqual(["Alpha Sort Co", "Portfolio Edit Co"]);
   await expect(header.getByRole("button", { name: "Sort by ARR, sorted ascending" })).toBeVisible();
@@ -102,18 +112,19 @@ test("advisor edits portfolio fields inline", async ({ browser }) => {
   await expect(header.getByRole("separator", { name: "Resize Company column" })).toHaveAttribute("aria-valuenow", companyWidth!);
   await expect(header.getByRole("button", { name: "Sort by Company, sorted ascending" })).toBeVisible();
   await expect.poll(order).toEqual(["Alpha Sort Co", "Portfolio Edit Co"]);
+  await expect(page.getByRole("group", { name: "Hand Added Co", exact: true })).toBeVisible();
   for (const v of ["2021", "Series A", "$2.4M", "85%", "$6.5M", "Active", "2.5%", "$5,000", "Dana Lee", "Board deck review"]) await expect(row).toContainText(v);
 
-  // The boxes total the active companies (both count: Alpha has no engagement set yet).
+  // The boxes total the active companies (all three count: Alpha and the hand-added one have no engagement set yet).
   const stat = (label: string) => page.getByRole("region", { name: label });
-  await expect(stat("Total Active Companies")).toContainText("2");
+  await expect(stat("Total Active Companies")).toContainText("3");
   await expect(stat("Total Revenue")).toContainText("$3.4M");
   await expect(stat("Total Capital Raised")).toContainText("$6.5M");
   await expect(stat("Total Equity")).toContainText("a percent stake in 1 company");
   // Marking a company Inactive takes it out of the totals.
   await row.getByRole("button", { name: /^Edit Engagement type/ }).click();
   await row.getByLabel("Engagement type").selectOption("inactive");
-  await expect(stat("Total Active Companies")).toContainText("1");
+  await expect(stat("Total Active Companies")).toContainText("2");
   await expect(stat("Total Revenue")).toContainText("$1M");
   await expect(stat("Total Active Companies")).toContainText("1 marked Inactive not counted");
 
