@@ -4,59 +4,15 @@
 import { NavLink } from "./NavLink";
 import { initials } from "./initials";
 
-type Item = { href: string; label: string; badgeKey?: keyof AdvisorBadges };
+import { usePathname } from "next/navigation";
+import { ADVISOR_SECTIONS, sectionActive, sectionBadge, type AdvisorBadges } from "@/lib/advisor-nav";
 
-/** Grouped by job: client work first, then the reference data behind it, then admin. */
-const ADVISOR_NAV: { title: string; items: Item[] }[] = [
-  {
-    title: "Clients",
-    items: [
-      { href: "/advisor/portfolio", label: "Portfolio" },
-      { href: "/advisor/review", label: "Review queue", badgeKey: "review" },
-      { href: "/advisor/plans", label: "Action plans", badgeKey: "plans" },
-      { href: "/advisor/payment-links", label: "Payment links" },
-      { href: "/advisor/unassigned", label: "Unassigned", badgeKey: "unassigned" },
-      { href: "/advisor/registers", label: "To Dos" },
-    ],
-  },
-  {
-    title: "Growth Goaled",
-    items: [
-      { href: "/advisor/crm", label: "CRM" },
-      { href: "/advisor/resources", label: "Resource library" },
-    ],
-  },
-  {
-    // The CROs behind the AI: their profiles and their intelligence (Nov 23, 2026)
-    title: "CRO network",
-    items: [
-      { href: "/advisor/beta", label: "Rally Beta" },
-      { href: "/advisor/cros", label: "CROs" },
-      { href: "/advisor/intelligence", label: "Intelligence library" },
-      { href: "/advisor/quality", label: "CRO-Brain quality" },
-      { href: "/advisor/evals", label: "Evaluations" },
-    ],
-  },
-  {
-    // Reference data and settings; no heading.
-    title: "",
-    items: [
-      { href: "/advisor/benchmark-library", label: "Benchmark library" },
-      { href: "/advisor/settings", label: "Settings" },
-    ],
-  },
-];
+export type { AdvisorBadges };
 
-const ADMIN_NAV: { title: string; items: Item[] } = {
-  title: "Admin",
-  items: [
-    { href: "/advisor/users", label: "Users" },
-    { href: "/advisor/analytics", label: "Analytics" },
-  ],
-};
-
-export type AdvisorBadges = { unassigned: number; review: number; plans: number };
-
+/**
+ * Six sections (Dec 17, 2026): Portfolio and Inbox for daily work, then CRM, Library, CRO Brain and
+ * Settings. Each section's pages share tabs (SectionTabs); admin pages are tabs under Settings.
+ */
 export function AdvisorSidebar({
   badges,
   name,
@@ -68,33 +24,27 @@ export function AdvisorSidebar({
   email: string;
   role: "advisor" | "admin";
 }) {
+  const pathname = usePathname();
   return (
     <>
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5" aria-label="Advisor">
-        {[...ADVISOR_NAV, ...(role === "admin" ? [ADMIN_NAV] : [])].map((group) => (
-          <div key={group.title || "more"}>
-            {group.title && <div className="px-3 mb-1.5 text-sm font-semibold" style={{ color: "#8FA8BF" }}>{group.title}</div>}
-            <div className="space-y-0.5">
-              {group.items.map((item) => {
-                const badge = item.badgeKey ? badges[item.badgeKey] : 0;
-                return (
-                  <NavLink key={item.href} href={item.href}>
-                    {() => (
-                      <>
-                        <span className="flex-1 font-medium">{item.label}</span>
-                        {badge > 0 && (
-                          <span className="text-xs px-2 py-0.5 rounded-full font-semibold" style={{ background: "var(--green)", color: "#fff" }} aria-label={`${badge} waiting`}>
-                            {badge}
-                          </span>
-                        )}
-                      </>
-                    )}
-                  </NavLink>
-                );
-              })}
-            </div>
-          </div>
-        ))}
+      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-0.5" aria-label="Advisor">
+        {ADVISOR_SECTIONS.map((section) => {
+          const badge = sectionBadge(section, badges);
+          return (
+            <NavLink key={section.href} href={section.href} active={sectionActive(section, pathname)}>
+              {() => (
+                <>
+                  <span className="flex-1 font-medium">{section.label}</span>
+                  {badge > 0 && (
+                    <span className="text-xs px-2 py-0.5 rounded-full font-semibold" style={{ background: "var(--green)", color: "#fff" }} aria-label={`${badge} waiting`}>
+                      {badge}
+                    </span>
+                  )}
+                </>
+              )}
+            </NavLink>
+          );
+        })}
       </nav>
 
       <div className="px-4 pb-5 pt-3 border-t" style={{ borderColor: "#1E3347" }}>

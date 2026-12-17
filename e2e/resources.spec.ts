@@ -18,7 +18,7 @@ test("advisor uses the library and builds branded assets from a discussion", asy
 
   // The library, from the sidebar.
   await page.goto("/advisor/portfolio");
-  await page.getByRole("link", { name: "Resource library" }).click();
+  await page.getByRole("navigation", { name: "Advisor" }).getByRole("link", { name: "Library" }).click();
   await expect(page.getByRole("heading", { name: "Resource library", level: 1 })).toBeVisible();
   const proposals = page.getByRole("list", { name: "Proposals" });
   await expect(proposals).toContainText("E2E Standard Proposal");
@@ -36,7 +36,7 @@ test("advisor uses the library and builds branded assets from a discussion", asy
 
   // A discussion with the standard proposal and the brand guideline as content.
   await page.goto(`/advisor/companies/${company}/rally`);
-  await page.getByRole("button", { name: "Discuss content" }).click();
+  await page.getByRole("button", { name: "Strategize" }).click();
   await page.getByLabel("Add from the resource library").selectOption({ label: "Growth Goaled brand guideline" });
   const content = page.getByRole("list", { name: "Content in this discussion" });
   await expect(content).toContainText("Growth Goaled brand guideline");

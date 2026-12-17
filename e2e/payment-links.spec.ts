@@ -13,7 +13,8 @@ test("an advisor sends a custom-project payment link and the client pays it", as
   await ctx.addCookies([{ name: "gg_e2e_user", value: "links@e2e.test", domain: "localhost", path: "/" }]);
   const page = await ctx.newPage();
   await page.goto("/advisor/plans");
-  await page.getByRole("link", { name: "Payment links" }).click();
+  await page.getByRole("navigation", { name: "Advisor" }).getByRole("link", { name: "CRM" }).click();
+  await page.getByRole("navigation", { name: "CRM" }).getByRole("link", { name: "Payment links" }).click();
   await expect(page).toHaveURL(/\/advisor\/payment-links$/);
 
   const form = page.getByRole("form", { name: "New payment link" });
