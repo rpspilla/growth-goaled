@@ -6,7 +6,7 @@ import { track } from "@/lib/events";
 import { chatContext } from "@/lib/chat/context";
 import { aiProblemForStaff, isAiConfigError } from "@/lib/ai/config";
 import { AssetError, buildAsset } from "@/lib/ai/asset";
-import { MAX_BRIEF, isAssetKind, type AssetKind } from "@/lib/assets";
+import { MAX_BRIEF, isAssetKind, setAssetText, type AssetKind } from "@/lib/assets";
 import { croForUser } from "./cro";
 import { getDiscussion, modelSources } from "./discussions";
 
@@ -97,6 +97,20 @@ export async function reviseAsset(user: Staff, company: Company, discussionId: s
     .set({ content: built.content, title: built.content.title.slice(0, 200) || asset.title, revisions: [...asset.revisions, requestText].slice(-50), version: asset.version + 1, model: built.model, updatedAt: new Date() })
     .where(eq(schema.discussionAssets.id, asset.id));
   await track("discussion_asset_revised", { userId: user.id, companyId: company.id, props: { kind: asset.kind } });
+  return { ok: true };
+}
+
+/** Saves one piece of text edited in place. Keeps the version: edits are the advisor's own, and Revise builds on them. */
+export async function editAssetText(user: Staff, company: Company, discussionId: string, assetId: string, path: unknown, value: unknown): Promise<Result> {
+  const asset = await getAsset(company, discussionId, assetId);
+  if (!asset) return { ok: false, error: "That asset wasn't found." };
+  const r = setAssetText(asset.content, path, value);
+  if (!r.ok) return r;
+  await db
+    .update(schema.discussionAssets)
+    .set({ content: r.content, title: r.content.title.slice(0, 200) || asset.title, updatedAt: new Date() })
+    .where(eq(schema.discussionAssets.id, asset.id));
+  await track("discussion_asset_edited", { userId: user.id, companyId: company.id, props: { kind: asset.kind } });
   return { ok: true };
 }
 

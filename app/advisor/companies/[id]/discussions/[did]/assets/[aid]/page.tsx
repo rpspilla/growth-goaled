@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getAsset } from "@/lib/data/assets";
 import { ASSET_KINDS } from "@/lib/assets";
-import { AssetView, PAGE_SIZES } from "@/components/assets/AssetView";
+import { PAGE_SIZES } from "@/components/assets/AssetView";
+import { EditableAsset } from "./EditableAsset";
 import { FitToWidth } from "@/components/assets/FitToWidth";
 import { companyContext } from "../../../../context";
 import { AssetToolbar } from "./AssetToolbar";
@@ -50,7 +51,8 @@ export default async function AssetPage({ params }: { params: Promise<{ id: stri
       />
       <div className="pb-8">
         <FitToWidth width={PAGE_SIZES[kind.format].w}>
-          <AssetView content={asset.content} format={kind.format} brand={blendBrand(clientBrand(company))} />
+          {/* Remounts after a Revise (new version), so the page shows Rally's rebuild. */}
+          <EditableAsset key={asset.version} companyId={company.id} discussionId={did} assetId={asset.id} initial={asset.content} format={kind.format} brand={blendBrand(clientBrand(company))} />
         </FitToWidth>
       </div>
     </div>
