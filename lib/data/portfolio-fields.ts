@@ -13,13 +13,17 @@ const SOURCE = "Portfolio overview (entered by the advisor)";
 
 /**
  * Saves one inline edit from the portfolio overview. Callers check the advisor manages the company.
- * - Stage and Total Capital Raised go through the intake, so the profile and company row stay one source.
+ * - Founding year, stage and Total Capital Raised go through the intake, so the profile stays the one source.
  * - ARR and YoY growth are recorded as new confirmed values; the earlier value stays in history.
  * - Engagement (Active / Inactive), equity, monthly retainer, GP contact and next step are advisor-only fields on the company row.
  */
 export async function savePortfolioField(user: User, company: Company, field: PortfolioField, raw: string): Promise<FieldResult> {
   const text = raw.trim();
   switch (field) {
+    case "foundedYear": {
+      const r = await saveIntakeAnswer(user, company, "company", "founded_year", text);
+      return r.ok ? { ok: true } : r;
+    }
     case "stage":
     case "funding": {
       let value = text;

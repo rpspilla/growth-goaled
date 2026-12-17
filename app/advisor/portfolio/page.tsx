@@ -10,7 +10,7 @@ import { DeleteCompany } from "@/components/advisor/DeleteCompany";
 import { InviteFounderForm, ResendInviteButton } from "./InviteForms";
 import { CompanyLogo } from "@/components/brand/CompanyLogo";
 import { EditableCell } from "./EditableCell";
-import { ENGAGEMENT_TYPES, STAGE_OPTIONS, formatEquity, portfolioTotals, retainerAmount, stageLabel } from "@/lib/portfolio-fields";
+import { ENGAGEMENT_TYPES, FOUNDING_YEAR_OPTIONS, STAGE_OPTIONS, foundingYearRank, formatEquity, portfolioTotals, retainerAmount, stageLabel } from "@/lib/portfolio-fields";
 import { PortfolioTable } from "./PortfolioTable";
 
 const date = (d: Date) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" }).format(d);
@@ -85,6 +85,7 @@ export default async function PortfolioPage() {
             id: r.id,
             sort: {
               company: r.name,
+              founded: foundingYearRank(r.foundedYear),
               stage: r.stage ? stageRank(r.stage) : null,
               arr: r.arr,
               growth: r.growth,
@@ -107,6 +108,7 @@ export default async function PortfolioPage() {
                   </div>
                   {r.attention.length > 0 && <div className="w-2 h-2 rounded-full shrink-0" title={r.attention.join(", ")} style={{ background: "var(--red)" }} />}
                 </Link>
+                <EditableCell {...cell} field="foundedYear" label="Founding year" mono display={r.foundedYear} raw={r.foundedYear ?? ""} options={FOUNDING_YEAR_OPTIONS.map((v) => ({ value: v, label: v }))} />
                 <EditableCell {...cell} field="stage" label="Stage" display={stageLabel(r.stage)} raw={r.stage ?? ""} options={stageOptions(r.stage)} />
                 <EditableCell {...cell} field="arr" label="ARR" mono display={r.arr != null ? formatMetric("arr", r.arr) : null} raw={r.arr != null ? String(r.arr) : ""} placeholder="e.g. 4.2M" />
                 <EditableCell {...cell} field="growth" label="YoY growth" mono display={r.growth != null ? formatMetric("arr_growth", r.growth) : null} raw={r.growth != null ? String(r.growth) : ""} placeholder="e.g. 72%" />
