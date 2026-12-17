@@ -62,3 +62,57 @@ export type AssetPage = z.infer<typeof pageSchema>;
 export type AssetContent = z.infer<typeof assetSchema>;
 
 export const MAX_BRIEF = 4000;
+
+const PAGE_TEXT = ["eyebrow", "headline", "accent", "lede", "preparedFor", "preparedBy", "footer"] as const;
+const BLOCK_TEXT = ["title", "accent", "body"] as const;
+const ITEM_TEXT = ["eyebrow", "title", "value", "unit", "body", "when"] as const;
+const REQUIRED = new Set(["headline", "client", "title"]);
+export const MAX_ASSET_TEXT = 4000;
+
+/**
+ * Sets one piece of an asset's text, edited in place (Dec 17, 2026). Only text that's already there can
+ * change: the asset's title or client, a page's headline, lede and labels, a block's title and body, an
+ * item's fields. Layout, order and new sections stay with Revise. Returns the new content or why not.
+ */
+export function setAssetText(content: AssetContent, path: unknown, raw: unknown): { ok: true; content: AssetContent } | { ok: false; error: string } {
+  const bad = { ok: false as const, error: "That text can't be edited." };
+  if (!Array.isArray(path) || typeof raw !== "string") return bad;
+  const value = raw.replace(/\r\n?/g, "\n").replace(/\u00a0/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  if (value.length > MAX_ASSET_TEXT) return { ok: false, error: `Keep each piece of text under ${MAX_ASSET_TEXT.toLocaleString("en-US")} characters.` };
+  const key = path.at(-1);
+  if (typeof key !== "string") return bad;
+  if (!value && (REQUIRED.has(key) && path.length <= 3 && !path.includes("blocks"))) return { ok: false, error: "That can't be empty." };
+  const next = structuredClone(content) as AssetContent;
+  const idx = (v: unknown, len: number) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) < len ? (v as number) : null);
+  const set = (obj: Record<string, unknown>, k: string) => {
+    if (typeof obj[k] !== "string") return false; // only text that's already there
+    if (value) obj[k] = value;
+    else delete obj[k];
+    return true;
+  };
+  let done = false;
+  if (path.length === 1 && (key === "title" || key === "client")) {
+    if (!value) return { ok: false, error: "That can't be empty." };
+    next[key] = value;
+    done = true;
+  } else if (path[0] === "pages") {
+    const p = idx(path[1], next.pages.length);
+    const page = p == null ? null : next.pages[p]!;
+    if (page && path.length === 3 && (PAGE_TEXT as readonly string[]).includes(key)) {
+      if (key === "headline" && !value) return { ok: false, error: "A page needs a headline." };
+      done = set(page as Record<string, unknown>, key);
+    } else if (page && path[2] === "blocks") {
+      const b = idx(path[3], page.blocks.length);
+      const block = b == null ? null : page.blocks[b]!;
+      if (block && path.length === 5 && (BLOCK_TEXT as readonly string[]).includes(key)) done = set(block as Record<string, unknown>, key);
+      else if (block && path.length === 7 && path[4] === "items" && (ITEM_TEXT as readonly string[]).includes(key)) {
+        const i = idx(path[5], block.items?.length ?? 0);
+        if (i != null) done = set(block.items![i] as Record<string, unknown>, key);
+      }
+    }
+  }
+  if (!done) return bad;
+  const checked = assetSchema.safeParse(next);
+  return checked.success ? { ok: true, content: checked.data } : bad;
+}
+

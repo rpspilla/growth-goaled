@@ -16,6 +16,7 @@ export type EventName =
   | "resource_standard_set"
   | "discussion_asset_created"
   | "discussion_asset_revised"
+  | "discussion_asset_edited"
   | "asset_shared"
   | "portfolio_company_added"
   | "metric_update_dismissed"

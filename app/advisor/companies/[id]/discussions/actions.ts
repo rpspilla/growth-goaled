@@ -21,7 +21,7 @@ import {
 import { draftFromDiscussion, saveFromDiscussion } from "@/lib/data/brain-from-discussion";
 import { detectConflicts } from "@/lib/data/cro";
 import type { BrainDraft } from "@/lib/ai/brain-draft";
-import { createAsset, deleteAsset, reviseAsset } from "@/lib/data/assets";
+import { createAsset, deleteAsset, editAssetText, reviseAsset } from "@/lib/data/assets";
 import { revokeShare, shareAsset } from "@/lib/data/shares";
 import { readBrandFromSite, saveBrand } from "@/lib/data/company-site";
 
@@ -172,6 +172,13 @@ export async function reviseAssetAction(companyId: string, discussionId: string,
   const r = await reviseAsset(ctx.user, ctx.company, discussionId, assetId, String(change ?? ""));
   if (r.ok) revalidatePath(`${path(companyId, discussionId)}/assets/${assetId}`);
   return r;
+}
+
+/** Saves one piece of an asset's text edited in place. No revalidation: the page already shows it. */
+export async function editAssetTextAction(companyId: string, discussionId: string, assetId: string, path: (string | number)[], value: string): Promise<Result> {
+  const ctx = await managed(companyId, discussionId);
+  if (!ctx || !uuid.safeParse(assetId).success) return NOT_FOUND;
+  return editAssetText(ctx.user, ctx.company, discussionId, assetId, path, value);
 }
 
 export async function deleteAssetAction(companyId: string, discussionId: string, assetId: string): Promise<void> {

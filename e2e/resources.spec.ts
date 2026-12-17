@@ -79,6 +79,35 @@ test("advisor uses the library and builds branded assets from a discussion", asy
   await expect(page.getByText(/version 2/)).toBeVisible();
   await page.screenshot({ path: "test-results/one-pager.png", fullPage: true });
 
+  // Edit the text in place: no Revise needed. Each change saves; Escape undoes; it survives a reload.
+  const sheet = page.getByRole("article", { name: "Page 1 of 1" });
+  const headline = sheet.getByRole("textbox", { name: "Edit headline, page 1" });
+  await headline.fill("Retention first.");
+  await headline.press("Enter");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  const stat = sheet.getByRole("textbox", { name: "Edit value, item 1, block 1, page 1" });
+  await stat.fill("12");
+  await stat.blur();
+  const lede = sheet.getByRole("textbox", { name: "Edit lede, page 1" });
+  const ledeBefore = await lede.innerText();
+  await lede.fill("Something I didn't mean to type");
+  await lede.press("Escape");
+  await expect(lede).toHaveText(ledeBefore);
+  await headline.fill("");
+  await headline.blur();
+  await expect(headline).toHaveText("Retention first.");
+  const title = page.getByRole("textbox", { name: "Asset title" });
+  await title.fill("Board one-pager");
+  await title.press("Enter");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.waitForTimeout(500);
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Asset title" })).toHaveText("Board one-pager");
+  await expect(sheet.getByRole("textbox", { name: "Edit headline, page 1" })).toHaveText("Retention first.");
+  await expect(sheet.getByRole("textbox", { name: "Edit value, item 1, block 1, page 1" })).toHaveText("12");
+  await expect(sheet.getByRole("textbox", { name: "Edit lede, page 1" })).toHaveText(ledeBefore);
+  await expect(page.getByText(/version 2/)).toBeVisible();
+
   // Co-branding: the client's colour on every page, Growth Goaled's frame kept.
   await page.getByRole("button", { name: "Client branding" }).click();
   const branding = page.getByRole("dialog", { name: "Client branding" });
@@ -114,7 +143,8 @@ test("advisor uses the library and builds branded assets from a discussion", asy
   await op.goto(link.replace(/^https?:\/\/[^/]+/, ""));
   await expect(op.getByText("One-pager shared by Lee Advisor from Rally")).toBeVisible();
   await expect(op.getByText("Here's the one-pager we discussed.")).toBeVisible();
-  await expect(op.getByRole("article", { name: "Page 1 of 1" })).toContainText("Revised: Lead with retention");
+  await expect(op.getByRole("article", { name: "Page 1 of 1" })).toContainText("Retention first.");
+  await expect(op.getByRole("textbox")).toHaveCount(0);
   await expect(op.getByRole("article", { name: "Page 1 of 1" }).locator("div[aria-hidden]").first()).toHaveCSS("background-image", /rgb\(31, 111, 235\)/);
   await op.screenshot({ path: "test-results/shared.png", fullPage: true });
 
@@ -139,7 +169,7 @@ test("advisor uses the library and builds branded assets from a discussion", asy
   // Both are listed on the discussion; delete one.
   await page.getByRole("link", { name: "← Discussion" }).click();
   const made = page.getByRole("list", { name: "Created from this discussion" });
-  await expect(made).toContainText("One-pager: Library Co");
+  await expect(made).toContainText("Board one-pager");
   await expect(made).toContainText("Slides: Library Co");
   await made.getByRole("link", { name: "Slides: Library Co" }).click();
   page.once("dialog", (d) => d.accept());
