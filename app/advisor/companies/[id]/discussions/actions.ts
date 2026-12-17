@@ -8,6 +8,7 @@ import { requireRole } from "@/lib/auth/session";
 import { getManagedCompany } from "@/lib/data/companies";
 import {
   addFileSource,
+  addLibrarySource,
   addLinkSource,
   addTextSource,
   createDiscussion,
@@ -20,6 +21,7 @@ import {
 import { draftFromDiscussion, saveFromDiscussion } from "@/lib/data/brain-from-discussion";
 import { detectConflicts } from "@/lib/data/cro";
 import type { BrainDraft } from "@/lib/ai/brain-draft";
+import { createAsset, deleteAsset, reviseAsset } from "@/lib/data/assets";
 
 /** Advisor discussions (Dec 17, 2026): advisor-only. Every action checks the advisor manages the company. */
 
@@ -61,6 +63,14 @@ export async function addLinkAction(companyId: string, discussionId: string, url
   const ctx = await managed(companyId, discussionId);
   if (!ctx) return NOT_FOUND;
   const r = await addLinkSource(ctx.user, ctx.company, discussionId, String(url ?? "").slice(0, 2000));
+  if (r.ok) refresh(companyId, discussionId);
+  return r.ok ? { ok: true } : r;
+}
+
+export async function addLibraryAction(companyId: string, discussionId: string, resourceId: string): Promise<Result> {
+  const ctx = await managed(companyId, discussionId);
+  if (!ctx || (resourceId !== "brand" && !uuid.safeParse(resourceId).success)) return NOT_FOUND;
+  const r = await addLibrarySource(ctx.user, ctx.company, discussionId, resourceId);
   if (r.ok) refresh(companyId, discussionId);
   return r.ok ? { ok: true } : r;
 }
@@ -128,4 +138,31 @@ export async function saveBrainAction(companyId: string, discussionId: string, m
     revalidatePath("/advisor/intelligence");
   }
   return r;
+}
+
+// ---------------------------------------------------------------------------
+// Assets built from the discussion (Dec 17, 2026)
+// ---------------------------------------------------------------------------
+
+export async function createAssetAction(companyId: string, discussionId: string, kind: string, brief: string): Promise<Result<{ id: string }>> {
+  const ctx = await managed(companyId, discussionId);
+  if (!ctx) return NOT_FOUND;
+  const r = await createAsset(ctx.user, ctx.company, discussionId, String(kind ?? ""), String(brief ?? ""));
+  if (r.ok) revalidatePath(path(companyId, discussionId));
+  return r;
+}
+
+export async function reviseAssetAction(companyId: string, discussionId: string, assetId: string, change: string): Promise<Result> {
+  const ctx = await managed(companyId, discussionId);
+  if (!ctx || !uuid.safeParse(assetId).success) return NOT_FOUND;
+  const r = await reviseAsset(ctx.user, ctx.company, discussionId, assetId, String(change ?? ""));
+  if (r.ok) revalidatePath(`${path(companyId, discussionId)}/assets/${assetId}`);
+  return r;
+}
+
+export async function deleteAssetAction(companyId: string, discussionId: string, assetId: string): Promise<void> {
+  const ctx = await managed(companyId, discussionId);
+  if (ctx && uuid.safeParse(assetId).success) await deleteAsset(ctx.company, discussionId, assetId);
+  revalidatePath(path(companyId, discussionId));
+  redirect(path(companyId, discussionId));
 }

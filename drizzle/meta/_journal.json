@@ -400,6 +400,20 @@
       "when": 1797523570276,
       "tag": "0056_brain_from_discussions",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1797524380169,
+      "tag": "0057_resource_library",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797524623565,
+      "tag": "0058_discussion_assets",
+      "breakpoints": true
     }
   ]
 }
